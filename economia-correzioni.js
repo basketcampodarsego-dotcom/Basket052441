@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-correzioni.js — ASD Basket Campodarsego
-// VERSIONE: v0.3 · 01/12/2026 04:05 · BK
+// VERSIONE: v0.4 · 01/12/2026 12:00 · BK
+// v0.4: "Annulla i selezionati" (annullamento in blocco, con un motivo).
 // v0.3: pulsante "Annulla questa spesa" su ogni movimento (con motivo, ripristinabile prima del salvataggio).
 // v0.2: elenco a schede una sotto l'altra (leggibile da telefono): data/importo, descrizione banca, scopo, categoria, gestione.
 // CORREGGI MOVIMENTI (admin › Economia › ✏️ Correggi movimenti) — richiesta Alberto 30/11 e 01/12/2026:
@@ -166,6 +167,19 @@ function ecAnnulla(id) {
   ecSet(id, 'stato', 'ANNULLATO');
   ecSet(id, 'motivoAnnullamento', (mot || 'annullato') + ' — Correggi movimenti');
   ecSet(id, 'dataAnnullamento', new Date().toISOString().slice(0, 10));
+  ecRender();
+}
+// Annulla in blocco i movimenti selezionati (un solo motivo per tutti); vale al salvataggio
+function ecAnnullaSelezionati() {
+  var ids = Object.keys(EC.sel).filter(function (k) { return EC.sel[k]; });
+  if (!ids.length) { alert('Seleziona prima i movimenti da annullare.'); return; }
+  var tot = ids.reduce(function (t, id) { var m = ecCorrente(EC.mov.find(function (x) { return x.id === id; })); return t + (Number(m.importoEur) || 0); }, 0);
+  var mot = prompt('Annullo ' + ids.length + ' movimenti (' + esEuro(tot) + '). Motivo:', 'doppione');
+  if (mot === null) return;
+  ids.forEach(function (id) {
+    ecSet(id, 'stato', 'ANNULLATO'); ecSet(id, 'motivoAnnullamento', (mot || 'annullato') + ' — Correggi movimenti');
+    ecSet(id, 'dataAnnullamento', new Date().toISOString().slice(0, 10)); EC.sel[id] = false;
+  });
   ecRender();
 }
 function ecRipristina(id) {

@@ -154,7 +154,7 @@
   <script src="economia-regole.js?v=0.2"></script>
   <script src="economia-sistemazione.js?v=0.7"></script>
   <script src="economia-bilancio.js?v=0.3"></script>
-  <script src="economia-correzioni.js?v=0.3"></script>
+  <script src="economia-correzioni.js?v=0.4"></script>
   <script src="verbali-core.js"></script>
   <script src="verbali-admin-ui.js"></script>
   <script src="verbali-content-ui.js"></script>
@@ -707,6 +707,7 @@ document.addEventListener('DOMContentLoaded', function(){ setTimeout(_navTabsFad
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
       <span class="es-n">Ai selezionati:</span><select id="ec-m-cat"></select><select id="ec-m-cen"></select>
       <button type="button" onclick="ecApplicaMultipla()">Applica</button>
+      <button type="button" onclick="ecAnnullaSelezionati()">🗑️ Annulla i selezionati</button>
       <button type="button" class="es-btn" id="ec-btn-salva" onclick="ecSalva()" disabled>💾 Salva modifiche</button>
       <span id="ec-stato" class="es-n"></span>
     </div>
