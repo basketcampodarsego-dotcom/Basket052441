@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-correzioni.js — ASD Basket Campodarsego
-// VERSIONE: v0.2 · 01/12/2026 03:20 · BK
+// VERSIONE: v0.3 · 01/12/2026 04:05 · BK
+// v0.3: pulsante "Annulla questa spesa" su ogni movimento (con motivo, ripristinabile prima del salvataggio).
 // v0.2: elenco a schede una sotto l'altra (leggibile da telefono): data/importo, descrizione banca, scopo, categoria, gestione.
 // CORREGGI MOVIMENTI (admin › Economia › ✏️ Correggi movimenti) — richiesta Alberto 30/11 e 01/12/2026:
 // la descrizione della banca/carta ("AMAZON* DU81T6Z15") non dice a cosa e' servita la spesa.
@@ -79,7 +80,7 @@ function ecFiltra() {
   var da = ecVal('ec-f-da'), a = ecVal('ec-f-a'), tipo = ecVal('ec-f-tipo'), soloDesc = document.getElementById('ec-f-desc').checked;
   EC.vista = EC.mov.filter(function (m0) {
     var m = ecCorrente(m0);
-    if (m.annoEsercizio !== anno || m.stato === 'ANNULLATO') return false;
+    if (m.annoEsercizio !== anno || (m0.stato === 'ANNULLATO')) return false;
     if (tipo && m.tipoMovimento !== tipo) return false;
     if (da && (m.dataDocumento || '') < da) return false;
     if (a && (m.dataDocumento || '') > a) return false;
@@ -87,7 +88,7 @@ function ecFiltra() {
     if (cen === '__NO') { if (m.centroCostoCodice) return false; } else if (cen && m.centroCostoCodice !== cen) return false;
     if (cat === '__GEN') { var st = erMappaCategoria(m.categoriaCodice, ecDescrCat(m.categoriaCodice), m.tipoMovimento); if (m.categoriaCodice && st && !/^(MANUT|ALTRO)$/.test(st.codice)) return false; }
     else if (cat && m.categoriaCodice !== cat) return false;
-    if (soloDesc && !ecDaSistemare(m)) return false;
+    if (soloDesc && !ecDaSistemare(m0)) return false;
     if (txt && erNorm([m.numeroMovimento, m.note, m.descrizioneUtente, ecDescrCat(m.categoriaCodice), String(m.importoEur)].join(' ')).indexOf(txt) < 0) return false;
     return true;
   }).sort(function (x, y) { return (x.dataDocumento || '') < (y.dataDocumento || '') ? 1 : -1; });
@@ -115,7 +116,9 @@ function ecRender() {
       '<div class="es-nota ec-banca">' + esEsc(m.note || '') + '</div>' +
       '<input type="text" class="ec-scopo" placeholder="Scopo: a cosa è servita (es. Tapo T110 sensori porta)" value="' + esEsc(m.descrizioneUtente || '') + '" onchange="ecScopo(\'' + id + '\',this.value)">' +
       '<select class="ec-sel" onchange="ecCampo(\'' + id + '\',\'categoriaCodice\',this.value,true)">' + oc + '</select>' +
-      '<select class="ec-sel" onchange="ecCampo(\'' + id + '\',\'centroCostoCodice\',this.value)">' + og + '</select></div>';
+      '<select class="ec-sel" onchange="ecCampo(\'' + id + '\',\'centroCostoCodice\',this.value)">' + og + '</select>' +
+      (m.stato === 'ANNULLATO' ? '<div class="ec-ann">ANNULLATO (al salvataggio): ' + esEsc(m.motivoAnnullamento || '') + ' <button type="button" onclick="ecRipristina(\'' + id + '\')">↩️ Ripristina</button></div>'
+        : '<button type="button" class="ec-btn-ann" onclick="ecAnnulla(\'' + id + '\')">🗑️ Annulla questa spesa</button>') + '</div>';
   });
   h += '<p class="es-p">Saldo dei movimenti in elenco: <b>' + esEuro(tot) + '</b></p>';
   document.getElementById('ec-out').innerHTML = h;
@@ -154,6 +157,20 @@ function ecScopo(id, v) {
       if (cod && cod !== m.categoriaCodice) { ecCampo(id, 'categoriaCodice', cod, false); return; }
     }
   }
+  ecRender();
+}
+// Annulla un movimento dall'elenco (resta registrato come ANNULLATO, mai cancellato); vale al salvataggio
+function ecAnnulla(id) {
+  var mot = prompt('Motivo dell\'annullamento (es. doppione, mai pagata):', 'doppione');
+  if (mot === null) return;
+  ecSet(id, 'stato', 'ANNULLATO');
+  ecSet(id, 'motivoAnnullamento', (mot || 'annullato') + ' — Correggi movimenti');
+  ecSet(id, 'dataAnnullamento', new Date().toISOString().slice(0, 10));
+  ecRender();
+}
+function ecRipristina(id) {
+  var r = EC.mod[id]; if (!r) return;
+  ['stato', 'motivoAnnullamento', 'dataAnnullamento'].forEach(function (k) { if (k in r.prima) ecSet(id, k, r.prima[k]); });
   ecRender();
 }
 function ecSelTutti(v) { EC.vista.forEach(function (m) { EC.sel[m.id] = v; }); ecRender(); }
