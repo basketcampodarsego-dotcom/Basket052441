@@ -1,6 +1,8 @@
 // ════════════════════════════════════════════════════════
 // FILE: documenti-pdf.js — ASD Basket Campodarsego
-// VERSIONE: v0.4 · 25/11/2026 10:15 · BK
+// VERSIONE: v0.5 · 01/12/2026 22:45 · BK
+// v0.5: (BK_ListaModifiche 20) ogni PDF scaricato o inviato viene segnato (doc documentiStampati: nome, data, modo);
+//   quando lo stesso documento si ripresenta compare "già scaricato/inviato il ...". Gestione Generale nel modulo rimborso.
 // v0.4: (Alberto 25/11/2026: "registrato il rimborso, ma non mi genera il PDF su piu' mesi")
 //   modulo di rimborso anche per: rimborso GIA' REGISTRATO (gruppo, qualsiasi mese) e
 //   PERIODO di piu' mesi (dal mese ... al mese ...). Prima: solo spese ancora aperte
@@ -252,7 +254,7 @@ function dpFile(doc, nome) { return new File([doc.output('blob')], nome, { type:
 function dpCondividi(doc, nome, testo) {
   var f = dpFile(doc, nome);
   if (navigator.canShare && navigator.canShare({ files: [f] })) {
-    return navigator.share({ files: [f], title: nome, text: testo || '' }).then(function () { srLog('PDF condiviso: ' + nome, 'ok'); }).catch(function (err) {
+    return navigator.share({ files: [f], title: nome, text: testo || '' }).then(function () { srLog('PDF condiviso: ' + nome, 'ok'); dpSegnaStampato(nome, 'inviato'); }).catch(function (err) {
       if (err && err.name === 'AbortError') { srLog('Condivisione annullata: ' + nome, 'info'); return; }
       srLog('Condivisione non riuscita (' + (err && err.message) + '): scarico il PDF', 'warn'); dpScarica(doc, nome);
     });
@@ -262,16 +264,43 @@ function dpCondividi(doc, nome, testo) {
   return Promise.resolve();
 }
 function dpScarica(doc, nome) {
+  dpSegnaStampato(nome, 'scaricato');
   var a = document.createElement('a');
   a.href = URL.createObjectURL(doc.output('blob')); a.download = nome;
   document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
 
 // ── azioni sul PDF pronto: due tocchi (il telefono vuole un tocco "fresco" per aprire WhatsApp) ──
+// v0.5: registro dei documenti gia' scaricati/inviati (basket052441/documentiStampati, {v: JSON {nome: [{il, modo, da}]}})
+var DP_STAMPATI = null;
+function dpCaricaStampati() {
+  if (DP_STAMPATI || typeof _db === 'undefined' || !_db) return Promise.resolve(DP_STAMPATI || {});
+  return _db.collection('basket052441').doc('documentiStampati').get().then(function (d) {
+    try { DP_STAMPATI = d.exists && d.data().v ? JSON.parse(d.data().v) : {}; } catch (e) { DP_STAMPATI = {}; }
+    return DP_STAMPATI;
+  }).catch(function (err) { srLog('Registro documenti stampati non letto: ' + err.message, 'warn'); DP_STAMPATI = {}; return DP_STAMPATI; });
+}
+function dpSegnaStampato(nome, modo) {
+  if (typeof _db === 'undefined' || !_db || (typeof EA !== 'undefined' && EA.prova)) return;
+  var ref = _db.collection('basket052441').doc('documentiStampati'), voce = { il: new Date().toISOString(), modo: modo, da: (typeof SR !== 'undefined' && SR.utente) || (typeof EA !== 'undefined' && EA.utente) || '' };
+  _db.runTransaction(function (tx) {
+    return tx.get(ref).then(function (d) {
+      var o = {}; try { o = d.exists && d.data().v ? JSON.parse(d.data().v) : {}; } catch (e) { o = {}; }
+      o[nome] = (o[nome] || []).concat([voce]).slice(-10); DP_STAMPATI = o;
+      tx.set(ref, { v: JSON.stringify(o), ts: voce.il });
+    });
+  }).catch(function (err) { srLog('Documento ' + nome + ' non segnato come stampato: ' + err.message, 'warn'); });
+}
+function dpGiaStampato(nome) {
+  var l = DP_STAMPATI && DP_STAMPATI[nome]; if (!l || !l.length) return '';
+  var u = l[l.length - 1], d = new Date(u.il);
+  return '✔️ Già ' + (u.modo || 'stampato') + ' il ' + (isNaN(d) ? '' : d.toLocaleDateString('it-IT') + ' alle ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })) + (l.length > 1 ? ' (' + l.length + ' volte)' : '');
+}
 function dpMostraAzioni(elId, doc, nome, testo) {
   DP.ultimo = { doc: doc, nome: nome, testo: testo };
   var el = document.getElementById(elId); if (!el) return;
-  el.innerHTML = '<div class="ok-msg" style="margin-top:8px">📄 ' + srEsc(nome) + ' pronto.</div>' +
+  dpCaricaStampati().then(function () { var g = dpGiaStampato(nome), e2 = document.getElementById('dp-gia-' + elId); if (e2) e2.textContent = g; });
+  el.innerHTML = '<div class="ok-msg" style="margin-top:8px">📄 ' + srEsc(nome) + ' pronto.</div><div id="dp-gia-' + elId + '" style="font-size:13px;color:#e9b949"></div>' +
     '<div style="display:flex;gap:8px;margin-top:6px"><button class="btn-green btn-sm" style="flex:1" onclick="dpInviaUltimo()">📤 Invia (WhatsApp…)</button>' +
     '<button class="btn-gray btn-sm" style="flex:1" onclick="dpScaricaUltimo()">⬇️ Scarica PDF</button></div>';
 }
@@ -307,7 +336,7 @@ function dpModuloRimborso(quali, outId) {
   el.innerHTML = '<div class="domanda">Preparo il modulo…</div>';
   dpCaricaImmagini().then(function () {
     var r = dpRimborsoPDF({ data: gruppo ? gruppo.data : srOggi(), richiedente: DP_SOCIETA.presidente, ruolo: 'presidente', periodo: periodo, modo: modo,
-      spese: lista.map(function (m) { var c = srCentroDi(m); return { data: m.dataDocumento, voce: srNomeCategoria(m.categoriaCodice), descrizione: m.note || '', centro: c === 'PALESTRA' ? 'Palestra' : c === 'SPORT' ? 'Società' : '', documento: (typeof SR_DOCUMENTI !== 'undefined' && SR_DOCUMENTI[m.documento]) || '', importo: m.importoEur }; }) });
+      spese: lista.map(function (m) { var c = srCentroDi(m); return { data: m.dataDocumento, voce: srNomeCategoria(m.categoriaCodice), descrizione: m.note || '', centro: c === 'PALESTRA' ? 'Palestra' : c === 'SPORT' ? 'Società' : c === 'GENERALE' ? 'Generale' : '', documento: (typeof SR_DOCUMENTI !== 'undefined' && SR_DOCUMENTI[m.documento]) || '', importo: m.importoEur }; }) });
     var nome = 'Rimborso_spese_' + (gruppo ? gruppo.data : (periodo || srOggi())).replace(/\s+/g, '_') + '.pdf';
     dpMostraAzioni(out, r.doc, nome, 'Richiesta di rimborso spese: ' + lista.length + ' spese, totale ' + srEuro(r.totale));
     srLog('Modulo rimborso pronto: ' + lista.length + ' spese, ' + r.totale + ' € (' + (periodo || 'periodo n.d.') + ')', 'ok');

@@ -1,6 +1,11 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-app.js — ASD Basket Campodarsego
 // VERSIONE: v0.1 · 01/12/2026 17:30 · BK
+// v0.4: (BK_ListaModifiche 22, 25, 49-53, 58) MODALITA' PROVA (menu ☰: niente viene scritto nel database);
+//   ESTRATTI PDF BCC/Tasca e CSV Tasca caricati da Registra, con scopo scrivibile riga per riga, gia' presenti
+//   abbinati da soli; NOTE DEL DITTAFONO (spese/incassi da elaborare) in Da sistemare; PAGAMENTI ATLETI non
+//   collegati in Da sistemare (si allinea nel gestionale con un tocco); RICEVUTA PDF + invio dopo un'entrata;
+//   GIROCONTO BCC -> Tasca (ricarica carta) con i due lati; RELAZIONE ANNUALE (Conti); ascolto fino a 15 s di silenzio.
 // v0.3: saldi a OGGI (la v0.2 contava BCC fino al 31/12: 14.044,03 invece di 13.931,03). La cassa aggiunge gli incassi
 //   gia' registrati con data futura; per BCC/Tasca i movimenti con data futura sono segnalati e si toccano per vederli.
 // v0.2: saldi di oggi = tutti i movimenti pagati dell'anno (anche con data successiva a oggi, es. Max Music 300 del 02/12 gia' in cassa).
@@ -17,7 +22,7 @@
 //   documenti-pdf.js (modulo rimborso, tramite piccoli adattatori SR/sr*).
 // ════════════════════════════════════════════════════════
 
-var EA_BUILD = 'v0.3 · 01/12/2026 20:40';
+var EA_BUILD = 'v0.4 · 01/12/2026 22:45';
 var _fbConfig = {apiKey:"AIzaSyAFnQMyoIYei-9naUbY_GSLNvYNXFJBkZY",authDomain:"basket052441.firebaseapp.com",projectId:"basket052441",storageBucket:"basket052441.appspot.com",messagingSenderId:"708269881035",appId:"1:708269881035:web:62a9d32bad5de2c68d0d4e"};
 var _db = null;
 var EA = {
@@ -102,7 +107,7 @@ function eaCarica() {
       EA.prevTutte = eaJson(r[3], {}, 'economiaPrevisioni');
       return eaCaricaMovimenti(false);
     })
-    .then(function () { EA.pronto = true; eaAscoltaModifiche(); eaVai(localStorage.getItem('ea_tab') || 'registra'); })
+    .then(function () { EA.pronto = true; eaBannerProva(); eaAscoltaModifiche(); eaVai(localStorage.getItem('ea_tab') || 'registra'); return eaCaricaExtra().then(function () { eaRinfresca(); }); })
     .catch(function (e) {
       eaLog('Caricamento fallito: ' + e.message, 'err');
       $('main').innerHTML = '<div class="card err">Dati non caricati: ' + eaEsc(e.message) + (/quota/i.test(e.message) ? '<br><br>Limite giornaliero di Firebase raggiunto: riprova dopo le 9:00.' : '') + '<br><br><button class="btn" onclick="eaCarica()">Riprova</button></div>';
@@ -145,7 +150,7 @@ function eaCaricaMovimenti(forza) {
     .then(function (c) { EA.cache = c; EA.mov = c.docs; return eaSalvaCache(); });
 }
 function eaSalvaCache() {
-  if (!EA.cache) return Promise.resolve();
+  if (!EA.cache || EA.prova) return Promise.resolve(); // v0.4: in prova la memoria del telefono non cambia
   return eaIdb('readwrite', function (st) { return st.put(EA.cache, EA_IDB_KEY); }).catch(function (e) { eaLog('Memoria locale non salvata: ' + e.message, 'err'); });
 }
 // modifiche fatte altrove (altro telefono, gestionale): arrivano da sole, 1 lettura per modifica
@@ -164,6 +169,7 @@ function eaAscoltaModifiche() {
   }, function (e) { eaLog('Ascolto modifiche interrotto: ' + e.message, 'err'); });
 }
 function eaRicaricaTutto() {
+  if (EA.prova) { alert('Esci prima dalla modalità prova.'); return; }
   if (!confirm('Ricarico tutti i movimenti dal database? Serve solo se qualcosa non torna (consuma letture).')) return;
   eaChiudiMenu();
   eaCaricaMovimenti(true).then(function () { eaAscoltaModifiche(); eaRinfresca(); eaToast('Ricaricati ' + Object.keys(EA.mov).length + ' movimenti'); })
@@ -172,7 +178,7 @@ function eaRicaricaTutto() {
 
 // ── scrittura ──
 function eaScrivi(lista) {
-  var b = _db.batch();
+  var b = eaBatch();
   lista.forEach(function (m) { b.set(eaColMov().doc(m.id), m); });
   return b.commit().then(function () {
     lista.forEach(function (m) { EA.mov[m.id] = m; if (String(m.updatedAt) > String(EA.cache.ultimo || '')) EA.cache.ultimo = m.updatedAt; });
@@ -290,7 +296,7 @@ function eaRinfresca(nuovaPagina) {
 }
 
 // ════════ DETTATURA (ascolto lungo: si ferma col pulsante o dopo 10 s di silenzio) ════════
-var EA_SILENZIO = 10000, eaRec = null;
+var EA_SILENZIO = 15000, eaRec = null;
 function eaDetta(btn, campo, onFine) {
   if (eaRec) { eaRec.stop(); return; }
   var SRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -337,7 +343,10 @@ function eaRenderRegistra() {
     '<div id="r-manca" class="manca-txt">' + eaRManca().join(' · ') + '</div>' +
     '<button class="btn big oro" onclick="eaRSalva()">💾 Salva</button>' +
     '<button class="btn sec" style="width:100%;margin-top:8px" onclick="EA.r=eaNuovoR();eaRenderRegistra()">Svuota</button>' +
+    '<div class="card"><b>📄 Carica un estratto</b><div class="sub">PDF della BCC, PDF "Lista movimenti" della Tasca o CSV della Tasca: le righe già registrate si riconoscono da sole.</div>' +
+    '<label class="btn sec file">📄 Scegli il file<input type="file" accept=".pdf,.csv,application/pdf,text/csv,text/plain" multiple onchange="eaImportFile(this)"></label></div>' +
     eaUltimiInseriti() + '</div>';
+  if (EA.ultimaEntrata && EA.mov[EA.ultimaEntrata]) h = '<div class="card sez"><div class="sez-t">🧾 Ricevuta per ' + eaEuro(EA.mov[EA.ultimaEntrata].importoEur) + '?</div><div class="riga"><button class="btn" style="flex:1" onclick="eaRicevuta(\'' + EA.ultimaEntrata + '\')">Fai la ricevuta</button><button class="btn sec" onclick="EA.ultimaEntrata=null;eaRenderRegistra()">No</button></div></div>' + h;
   $('main').innerHTML = h;
 }
 function eaMezziPer(tipo) { return tipo === 'ENTRATA' ? ['CONTANTI_CASSA', 'BONIFICO'] : ['CARTA_TASCA', 'BONIFICO', 'CONTANTI_CASSA', 'CARTA_PERSONALE', 'CONTANTI_PERSONALI']; }
@@ -449,7 +458,7 @@ function eaRSalva() {
   m.numeroMovimento = ecoNextNumeroMovimento(movAnno, anno);
   var v = ecoValidaMovimento(m, EA.cfg, {});
   if (!v.valido) { alert('Movimento non valido: ' + v.errori.join(', ')); return; }
-  var b = _db.batch();
+  var b = eaBatch();
   if (r.foto) {
     m.fotoDocId = 'foto';
     var col = eaCol().doc('documentiMovimenti').collection(m.id);
@@ -458,8 +467,10 @@ function eaRSalva() {
   }
   b.set(eaColMov().doc(m.id), m);
   b.commit().then(function () {
-    EA.mov[m.id] = m; EA.cache.ultimo = m.updatedAt; eaSalvaCache();
-    if (r.parole && r.parole.length) { srImpara(EA.diz, r.parole, { categoria: r.cat, centro: r.centro }); eaCol().doc('speseRapideConfig').set({ v: JSON.stringify(EA.diz) }).catch(function () { }); }
+    EA.mov[m.id] = m; if (!EA.prova) EA.cache.ultimo = m.updatedAt; eaSalvaCache();
+    if (r.parole && r.parole.length) { srImpara(EA.diz, r.parole, { categoria: r.cat, centro: r.centro }); eaSetDoc(eaCol().doc('speseRapideConfig'), { v: JSON.stringify(EA.diz) }).catch(function () { }); }
+    if (r.notaId) eaNotaElaborata(r.notaId, m);
+    EA.ultimaEntrata = m.tipoMovimento === 'ENTRATA' ? m.id : null;
     EA.r = eaNuovoR(); eaRinfresca(); eaRenderRegistra();
     eaToast('✅ Salvato ' + eaEuro(m.importoEur) + (m.anticipatoDa ? ' · da rimborsarti' : ''), function () {
       eaModifica(m.id, { stato: 'ANNULLATO', motivoAnnullamento: 'annullato subito dopo l\'inserimento', dataAnnullamento: eaOggi() }, 'annullato', true).then(function () { eaRinfresca(); eaToast('Inserimento annullato'); });
@@ -505,7 +516,8 @@ function eaDaSistemare() {
   });
   var uc = EA.diz.ultimaConta;
   if (eaConto('CASSA') && (!uc || erGiorni(uc.data, eaOggi()) > 30)) out.cassa = uc || { data: null };
-  out.totale = out.gestione.length + out.voce.length + out.scopo.length + out.doppi.length + (out.rimborsi.length ? 1 : 0) + (out.cassa ? 1 : 0);
+  out.note = EA.note || []; out.pag = eaPagamentiScollegati();
+  out.totale = out.gestione.length + out.voce.length + out.scopo.length + out.doppi.length + (out.rimborsi.length ? 1 : 0) + (out.cassa ? 1 : 0) + out.note.length + (out.pag.length ? 1 : 0);
   return out;
 }
 function eaRenderSistema() {
@@ -520,6 +532,18 @@ function eaRenderSistema() {
   if (d.cassa) {
     h += '<div class="card sez"><div class="sez-t">💶 Conta la cassa</div><div class="sub">' + (d.cassa.data ? 'Ultima conta il ' + eaDataIt(d.cassa.data) : 'Mai contata nell\'app') + ' · secondo l\'app: <b>' + eaEuro(eaSaldoCassa()) + '</b></div>' +
       '<div class="riga"><input id="conta" inputmode="decimal" placeholder="Quanti contanti ci sono?"><button class="btn" onclick="eaContaCassa($(\'conta\').value)">OK</button></div></div>';
+  }
+  if (d.note.length) {
+    h += '<h3>🎙️ Note dettate da registrare (' + d.note.length + ')</h3>';
+    d.note.slice().sort(function (a, b) { return String(a.creataIl).localeCompare(String(b.creataIl)); }).forEach(function (n) {
+      h += '<div class="card"><div class="ri-top"><span>' + eaDataBreve(String(n.creataIl).slice(0, 10)) + ' · ' + (n.tipo === 'INCASSO' ? '💰 Incasso' : '💸 Spesa') + (n.foto ? ' · 📷' : '') + '</span>' + (n.importo ? '<b>' + eaEuro(n.importo) + '</b>' : '') + '</div>' +
+        '<div class="ri-desc">' + eaEsc(n.testo || '') + '</div><div class="chips due"><button class="chip" onclick="eaNotaRegistra(\'' + n.id + '\')">✅ Registra</button><button class="chip" onclick="eaNotaScarta(\'' + n.id + '\')">🗑️ Scarta</button></div></div>';
+    });
+  }
+  if (d.pag.length) {
+    h += '<div class="card sez"><div class="sez-t">🏀 ' + d.pag.length + ' pagamenti atleti non ancora in Economia</div><div class="sub">' +
+      d.pag.slice(0, 8).map(function (x) { return eaDataBreve(x.data) + ' ' + eaEsc(x.nome) + ' ' + eaEuro(x.importo); }).join('<br>') + (d.pag.length > 8 ? '<br>…e altri ' + (d.pag.length - 8) : '') + '</div>' +
+      '<a class="btn" style="display:block;text-align:center;text-decoration:none;margin-top:8px" href="basket052441.html?allinea=1">⇄ Allinea nel gestionale</a></div>';
   }
   if (d.doppi.length) {
     h += '<h3>🔁 Forse registrate due volte (' + d.doppi.length + ')</h3>';
@@ -603,7 +627,7 @@ function eaCatTecnica(codici, re, nuova) {
   return eaCol().doc('economiaConfig').get().then(function (s) {
     var cfg = eaJson(s, { categorie: [] }, 'economiaConfig'); cfg.categorie = cfg.categorie || [];
     if (!cfg.categorie.some(function (k) { return k.codice === nuova.codice; })) cfg.categorie.push({ codice: nuova.codice, descrizione: nuova.descrizione, tipo: null, attivo: true });
-    return eaCol().doc('economiaConfig').set({ v: JSON.stringify(cfg) }).then(function () { EA.cfg = cfg; return nuova.codice; });
+    return eaSetDoc(eaCol().doc('economiaConfig'), { v: JSON.stringify(cfg) }).then(function () { EA.cfg = cfg; return nuova.codice; });
   });
 }
 function eaMovTecnico(extra) {
@@ -620,7 +644,7 @@ function eaContaCassa(val) {
   var reale = eaImp(val), teor = eaSaldoCassa();
   if (reale == null || reale < 0) { eaToast('Scrivi quanti contanti hai contato'); return; }
   var diff = eaR2(reale - teor);
-  var registra = function (d) { EA.diz.ultimaConta = { data: eaOggi(), reale: reale, teorico: teor, differenza: d, utente: EA.utente }; return eaCol().doc('speseRapideConfig').set({ v: JSON.stringify(EA.diz) }); };
+  var registra = function (d) { EA.diz.ultimaConta = { data: eaOggi(), reale: reale, teorico: teor, differenza: d, utente: EA.utente }; return eaSetDoc(eaCol().doc('speseRapideConfig'), { v: JSON.stringify(EA.diz) }); };
   if (Math.abs(diff) < 0.005) { registra(0).then(function () { eaRinfresca(); eaToast('✅ Cassa giusta: ' + eaEuro(reale)); }).catch(eaErr); return; }
   if (!confirm('L\'app dice ' + eaEuro(teor) + ', hai contato ' + eaEuro(reale) + ': differenza ' + (diff > 0 ? '+' : '') + eaEuro(diff) + '.\n\nRegistro la differenza come rettifica di cassa?\n(Se pensi di aver dimenticato una spesa, premi Annulla e registrala prima.)')) return;
   eaCatTecnica(['RETTCASSA', 'RETTIFICA_CASSA'], /rettific/, { codice: 'RETTCASSA', descrizione: 'Rettifica di cassa (differenza conta)' }).then(function (cod) {
@@ -633,14 +657,15 @@ function eaGiroconto(verso, val) {
   var imp = eaImp(val), banca = eaConto('BANCA'), cassa = eaConto('CASSA');
   if (!(imp > 0)) { eaToast('Scrivi l\'importo'); return; }
   if (!banca || !cassa) { alert('Servono il conto BCC e la Cassa.'); return; }
-  var prel = verso === 'PRELIEVO';
-  if (!confirm((prel ? 'Prelievo dalla BCC alla cassa' : 'Versamento dalla cassa alla BCC') + ' di ' + eaEuro(imp) + '?')) return;
+  var ric = verso === 'RICARICA', prel = verso === 'PRELIEVO' || ric;
+  if (ric) { cassa = eaConto('CARTA'); if (!cassa) { alert('Manca il conto Carta Tasca.'); return; } }
+  if (!confirm((ric ? 'Ricarica della carta Tasca dalla BCC' : prel ? 'Prelievo dalla BCC alla cassa' : 'Versamento dalla cassa alla BCC') + ' di ' + eaEuro(imp) + '?')) return;
   eaCatTecnica(['GIROCONTO'], /giroconto|spostament/, { codice: 'GIROCONTO', descrizione: 'Spostamenti tra conti propri (banca/cassa/carta)' }).then(function (cod) {
-    var g = ecoNewId('GIRO'), nota = prel ? 'Prelievo banca → cassa' : 'Versamento cassa → banca';
+    var g = ecoNewId('GIRO'), nota = ric ? 'Ricarica carta Tasca da BCC' : prel ? 'Prelievo banca → cassa' : 'Versamento cassa → banca';
     var lb = eaMovTecnico({ tipoMovimento: prel ? 'USCITA' : 'ENTRATA', importoEur: imp, categoriaCodice: cod, contoFinanziarioId: banca.id, metodoPagamento: 'bonifico', note: nota, origine: 'GIROCONTO_RAPIDO', mezzoPagamento: 'BONIFICO', giroId: g, daRiconciliare: true, riconciliaSu: 'BANCA' });
-    var lc = eaMovTecnico({ tipoMovimento: prel ? 'ENTRATA' : 'USCITA', importoEur: imp, categoriaCodice: cod, contoFinanziarioId: cassa.id, metodoPagamento: 'contanti', note: nota, origine: 'GIROCONTO_RAPIDO', mezzoPagamento: 'CONTANTI_CASSA', giroId: g });
+    var lc = eaMovTecnico({ tipoMovimento: prel ? 'ENTRATA' : 'USCITA', importoEur: imp, categoriaCodice: cod, contoFinanziarioId: cassa.id, metodoPagamento: ric ? 'carta' : 'contanti', note: nota, origine: 'GIROCONTO_RAPIDO', mezzoPagamento: ric ? 'CARTA_TASCA' : 'CONTANTI_CASSA', giroId: g, daRiconciliare: ric, riconciliaSu: ric ? 'CARTA' : null });
     return eaScrivi(eaNumera([lb, lc]));
-  }).then(function () { eaRinfresca(); eaToast('✅ ' + (prel ? 'Prelievo' : 'Versamento') + ' di ' + eaEuro(imp) + ' registrato'); }).catch(eaErr);
+  }).then(function () { eaRinfresca(); eaToast('✅ ' + (ric ? 'Ricarica Tasca' : prel ? 'Prelievo' : 'Versamento') + ' di ' + eaEuro(imp) + ' registrato'); }).catch(eaErr);
 }
 
 // ── rimborsi (modulo PDF da documenti-pdf.js tramite adattatori) ──
@@ -652,7 +677,7 @@ function srR2(n) { return eaR2(n); }
 function srOggi() { return eaOggi(); }
 function srDataIt(d) { return eaDataIt(d); }
 function srNomeCategoria(cod) { var c = (EA.cfg.categorie || []).find(function (k) { return k.codice === cod; }); return c ? c.descrizione : (cod || '—'); }
-function srCentroDi(m) { var c = eaCentroDi(m); return c === 'GENERALE' ? 'SPORT' : c; }
+function srCentroDi(m) { return eaCentroDi(m) || 'NESSUNO'; }
 function srAnticipiAperti() { return SR.anticipi.filter(function (m) { return m.stato === 'DA_PAGARE'; }); }
 function eaAggiornaSR() { SR.anticipi = eaLista().filter(function (m) { return m.anticipatoDa === 'Alberto'; }); }
 function eaApriRimborso() {
@@ -756,6 +781,7 @@ function eaApriMov(id) {
     eaChips('Pagato con' + (blocc ? ' (bloccato)' : ''), eaMezziPer(m.tipoMovimento).map(function (k) { return { v: k, l: EA_MEZZI[k].l }; }), mz, blocc ? 'void(' : 'eaSMMezzo(', false) +
     '<label>Data</label><input type="date" value="' + (m.dataDocumento || '') + '" onchange="eaSMData(this.value)">' +
     (m.fotoDocId ? '<button class="btn sec" style="width:100%;margin-top:8px" onclick="eaVediFoto(\'' + id + '\')">📷 Vedi foto</button>' : '') +
+    (o.tipoMovimento === 'ENTRATA' && o.stato !== 'ANNULLATO' ? '<button class="btn sec" style="width:100%;margin-top:8px" onclick="eaRicevuta(\'' + id + '\')">🧾 Ricevuta' + (o.ricevutaNumero ? ' n. ' + eaEsc(o.ricevutaNumero) : '') + '</button>' : '') +
     '<div class="sheet-az">' +
     '<button class="btn big oro"' + (mod ? '' : ' disabled') + ' onclick="eaSalvaSheet()">💾 Salva</button>' +
     (m.stato === 'ANNULLATO' ? '<button class="btn sec" onclick="eaRipristina(\'' + id + '\')">↩️ Ripristina</button>' : '<button class="btn rosso" onclick="eaAnnullaMov(\'' + id + '\')">🗑️ Annulla questo movimento</button>') + '</div>' +
@@ -822,9 +848,9 @@ function eaRenderConti() {
   oggi.disponibilitaNetta = eaR2(oggi.disponibilitaNetta + extra);
   h += '<div class="saldo"><div class="s-n">👤 Da rimborsare</div><div class="s-v neg">−' + eaEuro(oggi.debiti) + '</div></div></div>' +
     '<div class="tot-big">Disponibile netto: ' + eaEuro(oggi.disponibilitaNetta) + '</div>' +
-    '<details class="card"><summary>💶 Cassa: conta, prelievo, versamento</summary>' +
+    '<details class="card"><summary>💶 Cassa e giroconti: conta, prelievo, versamento, ricarica Tasca</summary>' +
     '<label>Conta (quanti contanti ci sono)</label><div class="riga"><input id="c-conta" inputmode="decimal" placeholder="0,00"><button class="btn" onclick="eaContaCassa($(\'c-conta\').value)">OK</button></div>' +
-    '<label>Prelievo dalla BCC o versamento in BCC</label><input id="c-giro" inputmode="decimal" placeholder="0,00"><div class="chips due"><button class="chip" onclick="eaGiroconto(\'PRELIEVO\',$(\'c-giro\').value)">🏦→💶 Prelievo</button><button class="chip" onclick="eaGiroconto(\'VERSAMENTO\',$(\'c-giro\').value)">💶→🏦 Versamento</button></div>' +
+    '<label>Prelievo, versamento o ricarica della Tasca (importo)</label><input id="c-giro" inputmode="decimal" placeholder="0,00"><div class="chips due"><button class="chip" onclick="eaGiroconto(\'PRELIEVO\',$(\'c-giro\').value)">🏦→💶 Prelievo</button><button class="chip" onclick="eaGiroconto(\'VERSAMENTO\',$(\'c-giro\').value)">💶→🏦 Versamento</button></div><div class="chips"><button class="chip" style="flex:1" onclick="eaGiroconto(\'RICARICA\',$(\'c-giro\').value)">🏦→💳 Ricarica carta Tasca</button></div>' +
     (EA.diz.ultimaConta ? '<div class="sub">Ultima conta: ' + eaDataIt(EA.diz.ultimaConta.data) + ' (' + eaEuro(EA.diz.ultimaConta.reale) + ')</div>' : '') + '</details>';
   // bilancio
   var anni = []; for (var y = new Date().getFullYear() + 1; y >= 2023; y--) anni.push(y);
@@ -846,7 +872,8 @@ function eaRenderConti() {
   });
   var ct = r.controlli;
   if (ct.senzaGestione.length || ct.daDescrivere) h += '<div class="card warnc" onclick="eaVai(\'sistema\')">⚠️ ' + [ct.senzaGestione.length ? ct.senzaGestione.length + ' senza gestione' : '', ct.daDescrivere ? ct.daDescrivere + ' senza scopo' : ''].filter(Boolean).join(' · ') + ' → Da sistemare</div>';
-  h += '<div class="riga"><button class="btn sec" onclick="eaStampa()">🖨️ Stampa</button><button class="btn sec" onclick="eaCSV()">⬇️ CSV</button></div>';
+  h += '<div class="riga"><button class="btn sec" onclick="eaStampa()">🖨️ Stampa</button><button class="btn sec" onclick="eaCSV()">⬇️ CSV</button></div>' +
+    '<button class="btn sec" style="width:100%" onclick="eaRelazione()">📑 Relazione annuale ' + EA.bilAnno + ' (consuntivo, per consiglio e assemblea)</button>';
   h += eaHtmlPrevisioni();
   $('main').innerHTML = h;
 }
@@ -884,7 +911,7 @@ function eaHtmlPrevisioni() {
 function eaVociStd(tipo) { return ER_CATEGORIE.filter(function (s) { return !s.tipo || s.tipo === tipo; }); }
 function eaPrevSalva(msg, prima) {
   var anno = EA.bilAnno;
-  eaCol().doc('economiaPrevisioni').set({ v: JSON.stringify(EA.prevTutte) }).then(function () {
+  eaSetDoc(eaCol().doc('economiaPrevisioni'), { v: JSON.stringify(EA.prevTutte) }).then(function () {
     eaRenderConti();
     eaToast('✅ ' + msg, prima ? function () { EA.prevTutte[anno] = prima; eaPrevSalva('Previsioni ripristinate'); } : null);
   }).catch(eaErr);
@@ -908,6 +935,7 @@ if (typeof esEuro === 'undefined') { window.esEuro = eaEuro; window.esEsc = eaEs
 // ════════ MENU ════════
 function eaMenu() {
   $('sheet-c').innerHTML = '<div class="sheet-h"><b>Altro</b><button class="x" onclick="eaChiudi()">✕</button></div>' +
+    (EA.prova ? '<button class="pick" onclick="eaImpostaProva(false)">🧪 Esci dalla modalità prova</button>' : '<button class="pick" onclick="eaImpostaProva(true)">🧪 Modalità prova (non salva niente)</button>') +
     '<button class="pick" onclick="eaRicaricaTutto()">🔄 Ricarica tutti i movimenti</button>' +
     '<a class="pick" href="spese-rapide.html">🎙️ Dittafono (note, conta, affitti)</a>' +
     '<a class="pick" href="basket052441.html">🏀 Gestionale (import estratti PDF, pagamenti atleti)</a>' +
@@ -917,5 +945,276 @@ function eaMenu() {
   $('sheet').classList.add('on'); $('velo').classList.add('on');
 }
 function eaChiudiMenu() { eaChiudi(); }
+
+// ════════ v0.4: MODALITA' PROVA ════════
+EA.prova = (function () { try { return localStorage.getItem('ea_prova') === '1'; } catch (e) { return false; } })();
+function eaBatch() {
+  if (!EA.prova) return _db.batch();
+  return { set: function () { }, commit: function () { return Promise.resolve(); } };
+}
+function eaSetDoc(ref, dati) { return EA.prova ? Promise.resolve() : ref.set(dati); }
+function eaBannerProva() {
+  var b = $('prova-bar'); if (!b) return;
+  b.style.display = EA.prova ? '' : 'none';
+  document.body.classList.toggle('in-prova', !!EA.prova);
+}
+function eaImpostaProva(v) {
+  if (!v && !confirm('Esco dalla prova: tutto quello che hai registrato in prova sparisce e ricarico i dati veri. Va bene?')) return;
+  EA.prova = !!v; try { localStorage.setItem('ea_prova', v ? '1' : '0'); } catch (e) { }
+  eaChiudi(); eaBannerProva(); EA.r = null;
+  if (!v) { eaCarica(); eaToast('Prova finita: dati veri ricaricati'); }
+  else { eaRinfresca(true); eaToast('🧪 Modalità prova: niente viene salvato'); }
+}
+
+// ════════ v0.4: DATI DEL GESTIONALE (atleti e pagamenti, sola lettura) e NOTE DEL DITTAFONO ════════
+EA.atleti = []; EA.pagamenti = {}; EA.note = [];
+function eaCaricaExtra() {
+  var a = Promise.all([eaCol().doc('atleti').get(), eaCol().doc('pagamenti').get()]).then(function (r) {
+    EA.atleti = eaJson(r[0], [], 'atleti') || []; EA.pagamenti = eaJson(r[1], {}, 'pagamenti') || {};
+  }).catch(function (e) { eaLog('Atleti/pagamenti non letti: ' + e.message, 'err'); });
+  var n = eaCol().doc('dittafono').collection('note').where('stato', '==', 'NUOVA').get().then(function (snap) {
+    EA.note = []; snap.forEach(function (d) { var x = d.data(); if (x.tipo === 'SPESA' || x.tipo === 'INCASSO') EA.note.push(x); });
+  }).catch(function (e) { eaLog('Note del dittafono non lette: ' + e.message, 'err'); });
+  return Promise.all([a, n]);
+}
+function eaInizioStagione() { var o = new Date(); return (o.getMonth() >= 8 ? o.getFullYear() : o.getFullYear() - 1) + '-09-01'; }
+function eaPagamentiScollegati() {
+  var ini = eaInizioStagione(), out = [];
+  Object.keys(EA.pagamenti || {}).forEach(function (k) {
+    var id = parseInt(k, 10), a = (EA.atleti || []).find(function (x) { return x.id === id; }) || { cog: '?', nom: '' };
+    (EA.pagamenti[k] || []).forEach(function (p) {
+      if (!p || !(+p.importo > 0) || String(p.data) < ini) return;
+      var m = p.movId && EA.mov[p.movId];
+      if (m && m.stato !== 'ANNULLATO') return;
+      out.push({ nome: ((a.cog || '') + ' ' + (a.nom || '')).trim(), data: p.data, importo: +p.importo, tipo: p.tipo || '' });
+    });
+  });
+  return out.sort(function (x, y) { return String(x.data).localeCompare(String(y.data)); });
+}
+function eaNotaElaborata(notaId, m) {
+  var n = EA.note.find(function (x) { return x.id === notaId; }); if (!n) return;
+  var c = JSON.parse(JSON.stringify(n)), adesso = new Date().toISOString();
+  c.stato = 'ELABORATA'; c.collegamenti = (n.collegamenti || []).concat([{ tipo: 'MOVIMENTO', id: m.id, numero: m.numeroMovimento, il: adesso }]);
+  c.storia = (n.storia || []).concat([{ il: adesso, da: EA.utente, azione: 'registrata da app Economia come ' + m.numeroMovimento }]);
+  eaSetDoc(eaCol().doc('dittafono').collection('note').doc(n.id), c).then(function () { EA.note = EA.note.filter(function (x) { return x.id !== notaId; }); eaRinfresca(); })
+    .catch(function (e) { eaLog('Nota non aggiornata: ' + e.message, 'err'); });
+}
+function eaNotaRegistra(id) {
+  var n = EA.note.find(function (x) { return x.id === id; }); if (!n) return;
+  eaVai('registra'); eaInterpreta(n.testo || '');
+  if (n.tipo === 'INCASSO' && EA.r.tipo !== 'ENTRATA') { EA.r.tipo = 'ENTRATA'; if (eaMezziPer('ENTRATA').indexOf(EA.r.mezzo) < 0) EA.r.mezzo = null; }
+  var d = new Date(n.creataIl);
+  if (!isNaN(d) && !/\b(ieri|altro ieri|l'altro ieri)\b/i.test(n.testo || '')) EA.r.data = eaISO(d);
+  EA.r.notaId = id; eaRenderRegistra();
+  eaToast('🎙️ Nota caricata: controlla e Salva');
+}
+function eaNotaScarta(id) {
+  var n = EA.note.find(function (x) { return x.id === id; }); if (!n) return;
+  if (!confirm('Scarto la nota? Resta nell\'archivio del Dittafono.')) return;
+  var c = JSON.parse(JSON.stringify(n)), adesso = new Date().toISOString();
+  c.stato = 'SCARTATA'; c.storia = (n.storia || []).concat([{ il: adesso, da: EA.utente, azione: 'scartata da app Economia' }]);
+  eaSetDoc(eaCol().doc('dittafono').collection('note').doc(id), c).then(function () { EA.note = EA.note.filter(function (x) { return x.id !== id; }); eaRinfresca(); eaToast('Nota scartata'); }).catch(eaErr);
+}
+
+// ════════ v0.4: RICEVUTA PDF (stessa numerazione del gestionale: doc ricevute) ════════
+function eaRicevuta(movId) {
+  var m = EA.mov[movId]; if (!m) return;
+  var h = '<div class="sheet-h"><b>🧾 Ricevuta ' + eaEuro(m.importoEur) + '</b><button class="x" onclick="eaChiudi()">✕</button></div>' +
+    (m.ricevutaNumero ? '<div class="sub">Ricevuta già emessa: n. ' + eaEsc(m.ricevutaNumero) + ' (la rifaccio con lo stesso numero)</div>' : '') +
+    '<label>Ricevuto da (nome e cognome)</label><input id="rc-pag" value="' + eaEsc(m.ricevutaPagante || '') + '" placeholder="es. Mario Rossi">' +
+    '<label>Causale</label><input id="rc-cau" value="' + eaEsc(m.ricevutaCausale || m.descrizioneUtente || eaNomeCat(m)) + '">' +
+    '<button class="btn big oro" onclick="eaRicevutaCrea(\'' + movId + '\')">Crea ricevuta</button><div id="rc-out"></div>';
+  eaApriSheet(h);
+}
+function eaRicevutaCrea(movId) {
+  var m = EA.mov[movId], pag = $('rc-pag').value.trim(), cau = $('rc-cau').value.trim();
+  if (!pag) { eaToast('Scrivi chi ha pagato'); return; }
+  if (typeof dpRicevutaPDF !== 'function' || !window.jspdf) { alert('Modulo PDF non caricato: controlla la connessione e riapri l\'app.'); return; }
+  var oggi = eaOggi(), adesso = new Date().toISOString(), numero = m.ricevutaNumero || null;
+  var metodo = eaMezzoDi(m) === 'CONTANTI_CASSA' ? 'Contanti' : 'Bonifico';
+  var crea = function () {
+    var doc = dpRicevutaPDF({ numero: numero, dataEmissione: oggi, pagante: pag, importo: m.importoEur, causale: cau, atleta: null, metodo: metodo, dataPagamento: m.dataPagamento || m.dataDocumento });
+    dpMostraAzioni('rc-out', doc, 'Ricevuta_' + numero + '.pdf', 'Ricevuta n. ' + numero + ' – ASD Basket Campodarsego');
+    eaModifica(movId, { ricevutaNumero: numero, ricevutaPagante: pag, ricevutaCausale: cau }, 'Ricevuta ' + numero, true).catch(function () { });
+  };
+  if (numero) { crea(); return; }
+  if (EA.prova) { numero = 'PROVA'; crea(); return; }
+  var ref = eaCol().doc('ricevute');
+  _db.runTransaction(function (tx) {
+    return tx.get(ref).then(function (d) {
+      var arr = d.exists && d.data().v ? JSON.parse(d.data().v) : [], anno = oggi.slice(0, 4), max = 0;
+      arr.forEach(function (r) { if (r.numero && String(r.numero).indexOf(anno + '-') === 0) { var k = parseInt(String(r.numero).split('-')[1], 10) || 0; if (k > max) max = k; } });
+      numero = anno + '-' + String(max + 1).padStart(3, '0');
+      arr.push({ numero: numero, pagante: pag, importo: m.importoEur, data: m.dataDocumento, tipo: cau, detraibile: false, emessa: adesso, origine: 'economia', movId: movId });
+      tx.set(ref, { v: JSON.stringify(arr), ts: adesso, da: 'economia ' + EA.utente });
+    });
+  }).then(crea).catch(eaErr);
+}
+
+// ════════ v0.4: ESTRATTI (PDF BCC, PDF Tasca, CSV Tasca) ════════
+var EA_IMP = null;
+function diag(m, t) { eaLog(m, t === 'err' ? 'err' : ''); }
+function loadPdfJs(cb) {
+  if (window.pdfjsLib) { cb(); return; }
+  var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  sc.onload = function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; cb(); };
+  sc.onerror = function () { alert('Lettore PDF non scaricato: controlla la connessione.'); };
+  document.head.appendChild(sc);
+}
+function eaShimImport() {
+  window.ecoConfigCache = EA.cfg; window.ecoMovimenti = eaLista().filter(function (m) { return m.stato !== 'ANNULLATO'; }).map(function (m) { // righe gia' importate: la descrizione dell'estratto e' nelle note
+    if (m.descrizioneEstratto || !erDaImport(m)) return m; var c = Object.assign({}, m); c.descrizioneEstratto = String(m.note || '').replace(/\s*\[[A-Z]+-IMPORT[^\]]*\]\s*$/, ''); return c; });
+  window.ecoAnnoCorrente = new Date().getFullYear(); window.DB = { atleti: EA.atleti || [], pagamenti: EA.pagamenti || {} };
+}
+function eaImportFile(inp) {
+  var files = Array.from(inp.files || []); inp.value = ''; if (!files.length) return;
+  eaShimImport(); EA_IMP = { righe: [], file: files.map(function (f) { return f.name; }).join(', ') };
+  eaApriSheet('<div class="sheet-h"><b>📄 Leggo l\'estratto…</b><button class="x" onclick="eaChiudi()">✕</button></div><div class="vuoto">Un momento…</div>');
+  var fatti = 0, fine = function () { if (++fatti === files.length) eaImportMostra(); };
+  files.forEach(function (f) {
+    if (/\.csv$/i.test(f.name) || /csv|text/.test(f.type)) {
+      var rd = new FileReader();
+      rd.onload = function () {
+        try { EA_IMP.righe = EA_IMP.righe.concat(eaImportCSV(String(rd.result))); } catch (e) { alert(f.name + ': ' + e.message); }
+        fine();
+      };
+      rd.readAsText(f, 'utf-8'); return;
+    }
+    loadPdfJs(function () {
+      ecoImportEstraiTestoPDF(f, function (txt, pagine) {
+        try {
+          var tipo = ecoImportRilevaTipoPDF(txt);
+          var r = tipo === 'CARTA' ? ecoImportPreparaElencoCarta(txt) : ecoImportPreparaElenco(ecoImportRiordinaRigheBanca(pagine), EA_IMP.righe);
+          r.forEach(function (x) { x.fonte = x.fonte || (tipo === 'CARTA' ? 'CARTA' : 'BANCA'); });
+          EA_IMP.righe = EA_IMP.righe.concat(r);
+          eaLog(f.name + ': ' + tipo + ', ' + r.length + ' righe');
+        } catch (e) { eaLog(f.name + ': ' + e.message, 'err'); alert(f.name + ': non letto (' + e.message + ')'); }
+        fine();
+      }, function (e) { alert(f.name + ': PDF non leggibile (' + e.message + ')'); fine(); });
+    });
+  });
+}
+// CSV della carta Tasca: data;descrizione;importo (data ISO o gg/mm/aaaa, importo con segno)
+function eaImportCSV(txt) {
+  var righe = [];
+  txt.replace(/^﻿/, '').split(/\r?\n/).forEach(function (l, i) {
+    var c = l.split(';'); if (c.length < 3 || (i === 0 && /data/i.test(c[0]))) return;
+    var d = c[0].trim(), imp = parseFloat(String(c[c.length - 1]).trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) d = d.split('-').reverse().join('/');
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(d) || isNaN(imp)) return;
+    righe.push({ dataContabile: d, dataValuta: d, importo: imp, descrizione: c.slice(1, c.length - 1).join(';').trim() });
+  });
+  if (!righe.length) throw new Error('nessuna riga riconosciuta (servono le colonne data;descrizione;importo)');
+  var orig = window.ecoImportEstraiRigheCarta;
+  try { window.ecoImportEstraiRigheCarta = function () { return righe; }; return ecoImportPreparaElencoCarta(''); }
+  finally { window.ecoImportEstraiRigheCarta = orig; }
+}
+function eaImportMostra() {
+  var R = EA_IMP.righe, gia = R.filter(function (e) { return e.duplicato && !e.riconcilia; }), abb = R.filter(function (e) { return e.riconcilia; }), nuove = R.filter(function (e) { return !e.duplicato && !e.riconcilia; });
+  nuove.forEach(function (e) { if (e._sel === undefined) e._sel = !e.possibileDuplicato && !e.verifica; if (e._centro === undefined) e._centro = ecoImportCentro(e, e.importo >= 0 ? 'ENTRATA' : 'USCITA'); });
+  var h = '<div class="sheet-h"><b>📄 Estratto</b><button class="x" onclick="eaChiudi()">✕</button></div>' +
+    '<div class="sub">' + eaEsc(EA_IMP.file) + '</div>' +
+    '<div class="saldi" style="margin:10px 0"><div class="saldo"><div class="s-n">Già presenti</div><div class="s-v">' + gia.length + '</div></div>' +
+    '<div class="saldo"><div class="s-n">Spese già registrate da abbinare</div><div class="s-v">' + abb.length + '</div></div>' +
+    '<div class="saldo"><div class="s-n">Nuove</div><div class="s-v">' + nuove.length + '</div></div></div>';
+  nuove.forEach(function (e) {
+    var i = R.indexOf(e), tipo = e.importo >= 0 ? 'ENTRATA' : 'USCITA';
+    h += '<div class="card"><label class="check"><input type="checkbox"' + (e._sel ? ' checked' : '') + ' onchange="EA_IMP.righe[' + i + ']._sel=this.checked"><div style="flex:1">' +
+      '<div class="ri-top"><span>' + eaEsc(e.dataContabile) + ' · ' + (e.fonte === 'CARTA' ? '💳 Tasca' : '🏦 BCC') + '</span><b class="' + (tipo === 'ENTRATA' ? 'pos' : 'neg') + '">' + (tipo === 'ENTRATA' ? '+' : '−') + eaEuro(Math.abs(e.importo)) + '</b></div>' +
+      '<div class="ri-desc">' + eaEsc(e.descrizione) + '</div>' +
+      '<div class="ri-sub">' + eaEsc(e.categoriaCodice ? eaDescrCatStd(e.categoriaCodice, tipo) : 'voce da scegliere') + (e._centro ? ' · ' + EA_CENTRI[e._centro] : '') + (e.atleta ? ' · 🏀 ' + eaEsc(e.atleta.cog + ' ' + (e.atleta.nom || '')) : '') + '</div>' +
+      (e.possibileDuplicato ? '<div class="warn">⚠️ forse già registrata: controlla</div>' : '') + (e.verifica ? '<div class="warn">Ricarica della carta: di solito è già registrata come giroconto</div>' : '') +
+      '</div></label><input placeholder="Scopo (facoltativo)" value="' + eaEsc(e._scopo || '') + '" onchange="EA_IMP.righe[' + i + ']._scopo=this.value"></div>';
+  });
+  if (!nuove.length && !abb.length) h += '<div class="vuoto">Niente di nuovo: l\'estratto è già tutto registrato. ✅</div>';
+  else h += '<button class="btn big oro" onclick="eaImportConferma()">Registra ' + (nuove.length ? 'le nuove' : '') + (abb.length ? (nuove.length ? ' e ' : '') + 'abbina' : '') + '</button>' +
+    '<div class="sub">Quelle senza voce, gestione o scopo finiscono in 📥 Da sistemare.</div>';
+  eaApriSheet(h);
+}
+function eaImportConferma() {
+  var R = EA_IMP.righe, adesso = new Date().toISOString(), lista = [], cartaC = eaConto('CARTA'), bancaC = eaConto('BANCA'), errori = [];
+  if (!bancaC) { alert('Manca il conto BCC.'); return; }
+  R.filter(function (e) { return !e.duplicato && !e.riconcilia && e._sel; }).forEach(function (e) {
+    var tipo = e.importo >= 0 ? 'ENTRATA' : 'USCITA', dd = ecoImportISOData(e.dataContabile), anno = parseInt(dd.slice(0, 4), 10), carta = e.fonte === 'CARTA';
+    var std = e.categoriaCodice ? null : erCategoriaDaTesto((e._scopo || '') + ' ' + e.descrizione, tipo);
+    var m = { id: ecoNewId('MOV'), tipoMovimento: tipo, importoEur: eaR2(Math.abs(e.importo)), categoriaCodice: e.categoriaCodice || (std ? eaCodDaStd(std.codice, tipo) : null), sottocategoriaCodice: null,
+      centroCostoCodice: e._centro || null, contoFinanziarioId: carta && cartaC ? cartaC.id : bancaC.id, dataDocumento: dd, dataScadenza: null, annoEsercizio: anno, numeroDocumento: null,
+      note: String(e.descrizione || '').substring(0, 300), descrizioneUtente: (e._scopo || '').trim() || null, stato: 'PAGATO', dataPagamento: ecoImportISOData(e.dataValuta) || dd,
+      metodoPagamento: carta ? 'carta' : 'bonifico', mezzoPagamento: carta ? 'CARTA_TASCA' : 'BONIFICO', fonte: carta ? 'CARTA' : 'BANCA', riferimentoBancario: e.riferimento ? e.riferimento.valore : null,
+      dataRegistrazione: adesso, createdAt: adesso, createdBy: EA.utente, updatedAt: adesso, updatedBy: EA.utente, origine: 'IMPORT_ESTRATTO_APP', atletaId: e.atleta ? e.atleta.id : null };
+    if (!m.categoriaCodice) m.categoriaCodice = eaCodDaStd('ALTRO', tipo) || (eaVoci(tipo)[0] || {}).cod;
+    var movAnno = eaLista().filter(function (x) { return x.annoEsercizio === anno; }).concat(lista);
+    m.numeroMovimento = ecoNextNumeroMovimento(movAnno, anno);
+    var v = ecoValidaMovimento(m, EA.cfg, {});
+    if (!v.valido) { errori.push(e.dataContabile + ' ' + e.importo + ': ' + v.errori.join(', ')); return; }
+    lista.push(m);
+  });
+  R.filter(function (e) { return e.riconcilia; }).forEach(function (e) {
+    (e.riconcilia || []).forEach(function (id) {
+      var o = EA.mov[id]; if (!o) return;
+      var m = JSON.parse(JSON.stringify(o));
+      m.daRiconciliare = false; m.riconciliatoIl = adesso; m.dataContabileEstratto = ecoImportISOData(e.dataContabile); m.dataValutaEstratto = ecoImportISOData(e.dataValuta);
+      m.descrizioneEstratto = String(e.descrizione || '').substring(0, 200); if (!m.riferimentoBancario && e.riferimento && e.riconciliaTipo !== 'RIMBORSO') m.riferimentoBancario = e.riferimento.valore;
+      m.updatedAt = adesso; m.updatedBy = EA.utente; lista.push(m);
+    });
+  });
+  if (!lista.length) { alert('Niente da registrare.' + (errori.length ? '\n' + errori.join('\n') : '')); return; }
+  var blocchi = []; for (var i = 0; i < lista.length; i += 400) blocchi.push(lista.slice(i, i + 400));
+  blocchi.reduce(function (p, b) { return p.then(function () { return eaScrivi(b); }); }, Promise.resolve()).then(function () {
+    eaChiudi(); eaRinfresca();
+    eaToast('✅ Estratto registrato: ' + lista.length + ' movimenti' + (errori.length ? ' (' + errori.length + ' saltati)' : ''));
+    if (errori.length) alert('Righe non registrate:\n' + errori.join('\n'));
+  }).catch(eaErr);
+}
+
+// ════════ v0.4: RELAZIONE ANNUALE (consuntivo al 31/12, per il consiglio e l'assemblea) ════════
+// Risultati ufficiali degli anni chiusi (dai bilanci approvati) e utilizzi gratuiti della palestra (stima 01/12/2026, ore a stagione).
+var EA_STORICO = { 2023: -5061.11, 2024: 6452.37, 2025: 3019.28 };
+var EA_USI_GRATUITI = [['Scuola (orario affisso)', 416], ['Centro diurno', 66], ['APIS', 90], ['Difesa personale (Comune, terminata 27/11/2026)', 8]];
+var EA_TARIFFA = 14;
+function eaRelazione() {
+  var anno = EA.bilAnno || EA.anno, r = ebCalcola(eaLista(), EA.cfg, EA.conti, [], { anno: anno, al: anno + '-12-31', conPrevisioni: false, conAnnoPrec: false });
+  var E = function (n) { return (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; };
+  var DA = function (t) { return '<span class="da">[' + t + ']</span>'; };
+  var ris = r.totale.consuntivo, pal = r.blocchi.find(function (b) { return b.codice === 'PALESTRA'; });
+  var righe = r.blocchi.map(function (b) { return '<tr><td>' + eaEsc(b.descrizione) + '</td><td class="n">' + E(b.tot.ENTRATA.consuntivo) + '</td><td class="n">' + E(b.tot.USCITA.consuntivo) + '</td><td class="n">' + E(b.risultato.consuntivo) + '</td></tr>'; }).join('');
+  var storico = Object.keys(EA_STORICO).filter(function (y) { return +y < anno; }).map(function (y) { return '<tr><td>' + y + ' (bilancio approvato)</td><td class="n">' + E(EA_STORICO[y]) + '</td></tr>'; }).join('') +
+    '<tr><td><b>' + anno + '</b></td><td class="n"><b>' + E(ris) + '</b></td></tr>';
+  var conti = r.conti.map(function (c) { return '<tr><td>' + eaEsc(c.nome) + '</td><td class="n">' + E(c.fine) + '</td></tr>'; }).join('') + (r.debiti ? '<tr><td>Spese anticipate da rimborsare</td><td class="n">−' + E(r.debiti) + '</td></tr>' : '') +
+    '<tr><td><b>Disponibilità netta al 31/12/' + anno + '</b></td><td class="n"><b>' + E(r.disponibilitaNetta) + '</b></td></tr>';
+  var oreTot = EA_USI_GRATUITI.reduce(function (s, x) { return s + x[1]; }, 0);
+  var usi = EA_USI_GRATUITI.map(function (x) { return '<tr><td>' + x[0] + '</td><td class="n">' + x[1] + '</td><td class="n">' + E(x[1] * EA_TARIFFA) + '</td></tr>'; }).join('') +
+    '<tr><td><b>Totale</b></td><td class="n"><b>' + oreTot + '</b></td><td class="n"><b>' + E(oreTot * EA_TARIFFA) + '</b></td></tr>';
+  var avviso = r.controlli.senzaGestione.length || r.controlli.daDescrivere ? '<p class="da">Attenzione: ' + r.controlli.senzaGestione.length + ' movimenti senza gestione e ' + r.controlli.daDescrivere + ' spese senza scopo. Sistemali prima di presentare la relazione.</p>' : '';
+  var css = 'body{font-family:Arial,sans-serif;font-size:13px;color:#111;max-width:760px;margin:20px auto;line-height:1.45}h1{font-size:19px}h2{font-size:15px;margin-top:22px;border-bottom:1px solid #999}' +
+    'table{border-collapse:collapse;width:100%;margin:6px 0}td,th{border:1px solid #bbb;padding:4px 6px;text-align:left}.n{text-align:right;white-space:nowrap}.da{background:#fff3b0}' +
+    '@media print{.da{background:#fff3b0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.noprint{display:none}}';
+  var html = '<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><title>Relazione ' + anno + '</title><style>' + (typeof EB_CSS_STAMPA !== 'undefined' ? EB_CSS_STAMPA : '') + css + '</style></head><body>' +
+    '<p class="noprint da">Bozza generata dall\'app il ' + eaDataIt(eaOggi()) + '. Le parti evidenziate in giallo vanno completate o controllate. Per il PDF: menu del browser → Stampa → Salva come PDF.</p>' +
+    '<div style="font-weight:bold">ASD Basket Campodarsego</div><h1>Relazione del Consiglio Direttivo sul rendiconto economico-finanziario ' + anno + '</h1>' +
+    '<p>Il Consiglio Direttivo presenta all\'assemblea dei soci il rendiconto dell\'esercizio ' + anno + ' (1 gennaio – 31 dicembre), predisposto secondo l\'art. 13 dello statuto. I conti della gestione della palestra comunale di Via Hermagor sono tenuti separati, come richiesto dalla convenzione con il Comune.</p>' + avviso +
+    '<h2>1. Risultato dell\'esercizio</h2><table><tr><th>Gestione</th><th class="n">Entrate</th><th class="n">Uscite</th><th class="n">Risultato</th></tr>' + righe +
+    '<tr><td><b>Totale associazione</b></td><td class="n"><b>' + E(r.blocchi.reduce(function (s, b) { return s + b.tot.ENTRATA.consuntivo; }, 0)) + '</b></td><td class="n"><b>' + E(r.blocchi.reduce(function (s, b) { return s + b.tot.USCITA.consuntivo; }, 0)) + '</b></td><td class="n"><b>' + E(ris) + '</b></td></tr></table>' +
+    '<p>L\'esercizio chiude con ' + (ris >= 0 ? 'un avanzo' : 'un disavanzo') + ' di ' + E(Math.abs(ris)) + '. ' + DA('commento: cause principali del risultato, fatti di rilievo dell\'anno') + '</p>' +
+    '<h2>2. Andamento negli anni</h2><table><tr><th>Anno</th><th class="n">Risultato</th></tr>' + storico + '</table>' +
+    '<p>' + DA('commento sull\'andamento: entrate della palestra spostate tra un anno e l\'altro per la fatturazione, contributi in due rate, investimenti') + '</p>' +
+    '<h2>3. Gestione della palestra comunale</h2>' + (pal ? '<p>Entrate ' + E(pal.tot.ENTRATA.consuntivo) + ', uscite ' + E(pal.tot.USCITA.consuntivo) + ', risultato ' + E(pal.risultato.consuntivo) + '. Il dettaglio per voce è nell\'allegato.</p>' : '') +
+    '<p>La gestione dell\'impianto (apertura, custodia, controllo degli accessi, organizzazione degli orari, rapporti con gli utilizzatori) è svolta gratuitamente dal presidente e non compare tra i costi. ' +
+    'Nel corso dell\'anno sono proseguiti gli interventi per automatizzare le pulizie e migliorare il controllo degli accessi e i consumi. ' + DA('interventi dell\'anno da elencare') + '</p>' +
+    '<p>La palestra è messa a disposizione gratuitamente di scuola, centro diurno, APIS e iniziative del Comune. Valore delle ore assegnate in una stagione, alla tariffa approvata di ' + EA_TARIFFA + ' €/ora:</p>' +
+    '<table><tr><th>Utilizzatore</th><th class="n">Ore</th><th class="n">Valore</th></tr>' + usi + '</table><p>' + DA('ore da confermare con l\'orario effettivo della stagione') + '</p>' +
+    '<h2>4. Situazione finanziaria al 31/12/' + anno + '</h2><table>' + conti + '</table>' +
+    '<h2>5. Proposta all\'assemblea</h2><p>Il Consiglio propone di approvare il rendiconto ' + anno + ' e di ' + (ris >= 0 ? 'destinare l\'avanzo di ' + E(ris) + ' allo svolgimento dell\'attività statutaria (art. 14 dello statuto).' : 'coprire il disavanzo di ' + E(-ris) + ' con le disponibilità accumulate negli esercizi precedenti.') + '</p>' +
+    '<p>Campodarsego, ' + DA('data') + '</p><p>Per il Consiglio Direttivo, il Presidente ' + DA('firma') + '</p>' +
+    '<div style="page-break-before:always"></div><h2>Allegato – Rendiconto per gestione</h2>' + (function () { EB.conPrevisioni = false; EB.conAnnoPrec = false; return ebHtml(r, true); })() +
+    '<div style="page-break-before:always"></div><h2>Bozza di verbale di approvazione</h2>' +
+    '<p>Il giorno ' + DA('data') + ' alle ore ' + DA('ora') + ', presso la sede dell\'associazione, si è riunita l\'assemblea ordinaria dei soci dell\'ASD Basket Campodarsego, regolarmente convocata, per discutere il seguente ordine del giorno: approvazione del rendiconto economico-finanziario ' + anno + '.</p>' +
+    '<p>Presiede il Presidente, verbalizza il Segretario. Sono presenti ' + DA('n.') + ' soci su ' + DA('n.') + '.</p>' +
+    '<p>Il Presidente illustra la relazione del Consiglio Direttivo e il rendiconto, che chiude con ' + (ris >= 0 ? 'un avanzo' : 'un disavanzo') + ' di ' + E(Math.abs(ris)) + '. Dopo breve discussione l\'assemblea approva ' + DA('all\'unanimità / con … voti favorevoli') + ' il rendiconto ' + anno + ' e la proposta del Consiglio.</p>' +
+    '<p>Non essendovi altro da deliberare, la seduta è chiusa alle ore ' + DA('ora') + '.</p><p>Il Presidente ' + DA('firma') + ' &nbsp;&nbsp;&nbsp; Il Segretario ' + DA('firma') + '</p>' +
+    '<p class="noprint sub">Scadenze (statuto art. 13): rendiconto predisposto entro il 31/03/' + (anno + 1) + ', approvato entro il 30/04/' + (anno + 1) + '.</p></body></html>';
+  var w = window.open(''); if (!w) { alert('Il browser ha bloccato la nuova finestra: consenti i popup.'); return; }
+  w.document.write(html); w.document.close();
+}
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { eaImp: eaImp };

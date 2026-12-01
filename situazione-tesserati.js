@@ -1,4 +1,8 @@
-// situazione-tesserati.js | v0.5 · 27/11/2026 21:45 · BK
+// situazione-tesserati.js | v0.6 · 01/12/2026 22:45 · BK
+// v0.6: (BK_ListaModifiche 59, Alberto 01/12/2026) "📲 Promemoria documenti": per chi ha certificato scaduto, mancante
+//       o in scadenza (30 gg) o documenti incompleti, BK prepara il messaggio WhatsApp (al genitore per i minori,
+//       all'atleta se maggiorenne) e Alberto lo invia. Esclusi i ritirati e chi e' segnato "Niente promemoria"
+//       (🔕, riattivabile). Segna la data dell'ultimo promemoria (a.promemoriaIl). Nessun invio automatico.
 // v0.5: (BK_ListaModifiche punto 18, REGOLA FISSA Alberto 27/11/2026) un pagamento registrato si mostra SEMPRE:
 //       tutti i pagamenti della stagione, nessuno scartato per categoria o tipo, con importo, data e tipo
 //       (Ass., 1ª r., Div. ...); colonna "Versato tot." con tutto il versato; residuo = quota - quote e
@@ -195,6 +199,7 @@ function stRender() {
     Object.keys(annate).sort().map(function (y) { return opt(y, 'Annata ' + y, _stStato.annata); }).join('') + '</select>' +
     '<label style="display:flex;gap:4px;align-items:center;font-size:12px;margin:0"><input type="checkbox" style="width:auto;min-height:0"' + (_stStato.ritirati ? ' checked' : '') + ' onchange="_stStato.ritirati=this.checked;stRender()"> anche ritirati senza pagamenti</label>' +
     '<button class="btn btn-gold btn-sm" onclick="stStampa()">🖨️ Stampa PDF (A4 orizzontale)</button>' +
+    '<button class="btn btn-gold btn-sm" onclick="stPromemoria()">📲 Promemoria documenti</button>' +
     '<button class="btn btn-gray btn-sm" onclick="stCSV()">⬇️ CSV</button></div>';
   var res = stCalcola(_stStato);
   s += '<div style="font-size:11px;color:#556;margin-bottom:6px">X = consegnato, vuoto = manca. Giallo = scade entro 30 gg / residuo da pagare, rosso = scaduto o mancante.</div>';
@@ -352,3 +357,74 @@ function stApriScheda(id) {
   };
   if (!aggancia()) document.addEventListener('DOMContentLoaded', aggancia);
 })();
+
+
+// ════════ v0.6: PROMEMORIA WHATSAPP (documenti e certificato) ════════
+function _stTelefono(a, adulto) {
+  var t = typeof _parseTut === 'function' ? _parseTut(a) : { cell1: a.tel || '', cell2: '', nom: '' };
+  var n = adulto ? (a.cell || a.cellAtl || a.tel || t.cell1 || '') : (t.cell1 || t.cell2 || a.tel || '');
+  n = String(n).replace(/[^\d+]/g, ''); if (!n) return '';
+  if (n.indexOf('+') === 0) n = n.slice(1); else if (n.indexOf('00') === 0) n = n.slice(2); else if (n.length <= 10) n = '39' + n;
+  return n;
+}
+function _stAdulto(a) { var y = typeof _annoNascitaAtleta === 'function' ? _annoNascitaAtleta(a) : null; return !!y && (new Date().getFullYear() - y) >= 18; }
+function stPromemoriaLista() {
+  var res = stCalcola({ stag: _stStato.stag, gruppo: 'categoria', cat: '', annata: '', ritirati: false }), out = [];
+  res.righe.forEach(function (r) {
+    if (r.ritirato) return;
+    var manca = [];
+    if (!r.modulo) manca.push('modulo di iscrizione');
+    if (!r.identita) manca.push('documento d\'identità');
+    if (!r.tessera) manca.push('tessera sanitaria');
+    var cert = r.statoCs; // OK / IN SCADENZA / SCADUTO / MANCA
+    if (cert === 'OK' && !manca.length) return;
+    out.push({ r: r, a: r.a, manca: manca, cert: cert });
+  });
+  return out;
+}
+function _stTestoPromemoria(x) {
+  var a = x.a, adulto = _stAdulto(a), t = typeof _parseTut === 'function' ? _parseTut(a) : { nom: '' };
+  var saluto = 'Ciao ' + (adulto ? (a.nom || a.cog) : (t.nom || '')).trim() + ', ti scrivo dall\'ASD Basket Campodarsego.';
+  var cm = adulto ? 'il tuo certificato medico' : 'il certificato medico di ' + (a.nom || a.cog), Cm = cm.charAt(0).toUpperCase() + cm.slice(1);
+  var righe = [];
+  if (x.cert === 'SCADUTO') righe.push(Cm + ' è scaduto il ' + _stData(a.cs) + ': senza certificato valido non ' + (adulto ? 'puoi' : 'può') + ' allenarsi né giocare. Appena lo rinnovi, mandami una foto.');
+  else if (x.cert === 'IN SCADENZA') righe.push('Ti ricordo che ' + cm + ' scade il ' + _stData(a.cs) + ': conviene prenotare la visita per tempo e mandarmi una foto del nuovo certificato.');
+  else if (x.cert === 'MANCA') righe.push('Mi manca ' + cm + ': senza certificato valido non ' + (adulto ? 'puoi' : 'può') + ' allenarsi né giocare. Puoi mandarmene una foto?');
+  if (x.manca.length) righe.push('Per completare l\'iscrizione ' + (adulto ? '' : 'di ' + (a.nom || a.cog) + ' ') + 'mi manca: ' + x.manca.join(', ') + '. Puoi mandarmene una foto qui?');
+  return saluto.replace('Ciao ,', 'Ciao,') + '\n' + righe.join('\n') + '\nGrazie! Alberto';
+}
+function stPromemoria() {
+  var box = document.getElementById('st-box'); if (!box) return;
+  if (!_stStato.stag) _stStato.stag = _stStagioneDefault(stStagioni());
+  var L = stPromemoriaLista(), attivi = L.filter(function (x) { return !x.a.noPromemoria; }), esclusi = L.filter(function (x) { return x.a.noPromemoria; });
+  var riga = function (x) {
+    var tel = _stTelefono(x.a, _stAdulto(x.a)), i = DB.atleti.indexOf(x.a);
+    var prob = [x.cert === 'SCADUTO' ? 'cert. scaduto ' + _stData(x.a.cs) : x.cert === 'IN SCADENZA' ? 'cert. scade ' + _stData(x.a.cs) : x.cert === 'MANCA' ? 'cert. mancante' : ''].concat(x.manca).filter(Boolean).join(', ');
+    return '<div class="card" style="padding:8px 12px;margin:6px 0"><b>' + _stEsc(x.r.nome) + '</b> <span style="font-size:12px;color:#556">' + _stEsc(x.r.cat || '') + (_stAdulto(x.a) ? ' · maggiorenne' : '') + '</span>' +
+      '<div style="font-size:13px">' + _stEsc(prob) + '</div>' + (x.a.promemoriaIl ? '<div style="font-size:12px;color:#556">Ultimo promemoria: ' + _stData(x.a.promemoriaIl) + '</div>' : '') +
+      '<div style="display:flex;gap:8px;margin-top:6px">' + (x.a.noPromemoria
+        ? '<button class="btn btn-gray btn-sm" onclick="stPromemoriaEscludi(' + i + ',false)">🔔 Riattiva</button>'
+        : (tel ? '<button class="btn btn-green btn-sm" style="flex:1;min-height:44px" onclick="stPromemoriaInvia(' + i + ')">📲 WhatsApp</button>' : '<span style="color:#c33;font-size:13px">numero di telefono mancante nella scheda</span>') +
+          '<button class="btn btn-gray btn-sm" onclick="stPromemoriaEscludi(' + i + ',true)">🔕 Niente promemoria</button>') + '</div></div>';
+  };
+  box.innerHTML = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><button class="btn btn-gray btn-sm" onclick="stRender()">‹ Situazione</button><b>📲 Promemoria documenti · stagione ' + _stEsc(_stStato.stag) + '</b></div>' +
+    '<div style="font-size:12px;color:#556;margin-bottom:6px">Il tocco su 📲 apre WhatsApp con il messaggio già scritto: controlli e premi invio. Esclusi i ritirati.</div>' +
+    (attivi.length ? attivi.map(riga).join('') : '<div class="card">Nessun promemoria da mandare. 👍</div>') +
+    (esclusi.length ? '<h4 style="margin-top:14px">🔕 Esclusi a mano (' + esclusi.length + ')</h4>' + esclusi.map(riga).join('') : '');
+}
+function stPromemoriaInvia(i) {
+  var a = DB.atleti[i]; if (!a) return;
+  var x = stPromemoriaLista().find(function (y) { return y.a === a; }); if (!x) return;
+  var tel = _stTelefono(a, _stAdulto(a));
+  window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(_stTestoPromemoria(x)), '_blank');
+  a.promemoriaIl = typeof _isoLocale === 'function' ? _isoLocale(new Date()) : new Date().toISOString().slice(0, 10);
+  if (typeof saveDB === 'function') saveDB();
+  if (typeof diag === 'function') diag('Promemoria documenti preparato per ' + a.cog + ' ' + (a.nom || ''), 'ok');
+  setTimeout(stPromemoria, 300);
+}
+function stPromemoriaEscludi(i, v) {
+  var a = DB.atleti[i]; if (!a) return;
+  a.noPromemoria = !!v; if (!v) delete a.noPromemoria;
+  if (typeof saveDB === 'function') saveDB();
+  stPromemoria();
+}

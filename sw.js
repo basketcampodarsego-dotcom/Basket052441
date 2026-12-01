@@ -2,7 +2,7 @@
 // Versione: 20260321_1057
 // Si aggiorna automaticamente ad ogni nuova build
 
-var CACHE_NAME = 'basket052441-20261201_1730'; // 01/12/2026: nuova app economia.html v0.1 (Registra, Da sistemare, Movimenti, Conti)
+var CACHE_NAME = 'basket052441-20261201_2245'; // 01/12/2026: economia v0.4, gestionale v7.22, dittafono v0.26, situazione v0.6, documenti-pdf v0.5
 var CACHE_URLS = [
   './basket052441.html',
   './basket-core.js',

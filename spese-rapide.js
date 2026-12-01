@@ -1,6 +1,9 @@
 // ════════════════════════════════════════════════════════
 // FILE: spese-rapide.js — ASD Basket Campodarsego
-// VERSIONE: v0.25 · 01/12/2026 08:30 · BK
+// VERSIONE: v0.26 · 01/12/2026 22:45 · BK
+// v0.26: (BK_ListaModifiche 21, 23, 27, 28) gestione GENERALE (🏛️) oltre a Palestra e Societa', sempre obbligatoria;
+//   ascolto fino a 20 s di silenzio (prima 12); "Pagato con" con le stesse parole dell'app Economia (BCC, Tasca,
+//   Cassa ASD, PostePay/contanti del presidente da rimborsare); il riepilogo sopra 💾 Salva e' l'anteprima.
 // v0.25: spese con la carta Tasca registrate sul conto Carta Tasca (tipo CARTA), non piu' sul conto BCC.
 // v0.24: solo allineamento versione (dittafono-gestionale v0.13).
 // v0.23: etichette mezzi: "Mia carta" -> "PostePay presidente", "Miei contanti" -> "Contanti presidente" (Alberto 27/11/2026).
@@ -76,15 +79,15 @@
 // Dipende da: economia-core-DRAFT.js, spese-rapide-voce.js, Firebase compat.
 // ════════════════════════════════════════════════════════
 
-var SR_BUILD = 'v0.25 · 01/12/2026 08:30';
+var SR_BUILD = 'v0.26 · 01/12/2026 22:45';
 var SR_CONTO_PER_CARTA = 'CARTA'; // v0.25: conto Carta Tasca (se manca, ripiega sul conto BANCA)
-var SR_CODICE_CENTRO = { PALESTRA: 'PALESTRA', SPORT: 'SPORT' }; // codici usati dai movimenti storici importati
+var SR_CODICE_CENTRO = { PALESTRA: 'PALESTRA', SPORT: 'SPORT', GENERALE: 'GENERALE' }; // codici usati dai movimenti storici importati
 var SR_MEZZI = {
-  BONIFICO: { label: '🏦 Bonifico', breve: 'Bonifico' },
-  CARTA_TASCA: { label: '💳 Carta Tasca', breve: 'Carta Tasca' },
-  CONTANTI_CASSA: { label: '💶 Contanti cassa', breve: 'Cassa' },
-  CARTA_PERSONALE: { label: '👤💳 PostePay presidente', breve: 'PostePay del presidente' }, // v0.23
-  CONTANTI_PERSONALI: { label: '👤💶 Contanti presidente', breve: 'Contanti del presidente' }
+  BONIFICO: { label: '🏦 BCC', breve: 'BCC' },
+  CARTA_TASCA: { label: '💳 Tasca', breve: 'Carta Tasca' },
+  CONTANTI_CASSA: { label: '💶 Cassa ASD', breve: 'Cassa ASD' },
+  CARTA_PERSONALE: { label: '👤 PostePay presidente', breve: 'PostePay presidente (da rimborsare)' }, // v0.23, v0.26
+  CONTANTI_PERSONALI: { label: '👤 Contanti presidente', breve: 'Contanti presidente (da rimborsare)' }
 };
 var SR_NATURE = {
   FISSO: 'Costo fisso struttura',
@@ -328,6 +331,7 @@ function srCentroDi(m) {
   var c = String(m.centroCostoCodice || '').toUpperCase();
   if (c === 'PALESTRA') return 'PALESTRA';
   if (c === 'SPORT') return 'SPORT';
+  if (c === 'GENERALE') return 'GENERALE'; // v0.26
   return c ? 'ALTRO' : 'NESSUNO';
 }
 
@@ -462,7 +466,7 @@ function srRenderForm() {
   var blocco = !!(s.bloccati && s.bloccati.importo); // v0.2: spesa abbinata/rimborsata
   srEl('f-importo').disabled = blocco;
   document.querySelectorAll('#tipo-mov .chip').forEach(function (b) { b.disabled = blocco; });
-  srRenderChips('f-centro', [{ v: 'PALESTRA', l: '🏟️ Palestra' }, { v: 'SPORT', l: '🏀 Società' }], s.centro, 'srSetCentro', { PALESTRA: 'pal', SPORT: 'soc' });
+  srRenderChips('f-centro', [{ v: 'PALESTRA', l: '🏟️ Palestra' }, { v: 'SPORT', l: '🏀 Società' }, { v: 'GENERALE', l: '🏛️ Generale' }], s.centro, 'srSetCentro', { PALESTRA: 'pal', SPORT: 'soc', GENERALE: 'soc' });
   var mezzi = s.tipoMov === 'ENTRATA' ? ['CONTANTI_CASSA', 'BONIFICO'] : ['BONIFICO', 'CARTA_TASCA', 'CONTANTI_CASSA', 'CARTA_PERSONALE', 'CONTANTI_PERSONALI'];
   if (s.personale && !s.mezzo) mezzi = ['CARTA_PERSONALE', 'CONTANTI_PERSONALI'].concat(mezzi.filter(function (m) { return !/PERSONAL/.test(m); }));
   srRenderChips('f-mezzo', mezzi.map(function (m) { return { v: m, l: SR_MEZZI[m].label }; }), s.mezzo, 'srSetMezzo');
@@ -484,7 +488,7 @@ function srRenderRiepilogo() {
   var imp = s.importo != null ? segno + ' ' + srEuro(s.importo) : '<span style="color:var(--muted)">importo?</span>';
   var righe = [
     s.categoria ? srEsc(srNomeCategoria(s.categoria)) : '<span style="color:var(--err)">voce?</span>',
-    s.centro === 'PALESTRA' ? '🏟️ Palestra' : s.centro === 'SPORT' ? '🏀 Società' : '<span style="color:var(--err)">centro?</span>',
+    s.centro === 'PALESTRA' ? '🏟️ Palestra' : s.centro === 'SPORT' ? '🏀 Società' : s.centro === 'GENERALE' ? '🏛️ Generale' : '<span style="color:var(--err)">centro?</span>',
     s.mezzo ? SR_MEZZI[s.mezzo].breve : '<span style="color:var(--err)">pagato con?</span>',
     srDataIt(s.data)
   ];
@@ -554,7 +558,7 @@ function srRenderDomande() {
         '<div class="chips"><button class="chip sel" onclick="srApriSceltaCategoria(null)">Scegli la voce</button></div></div>';
     }
   }
-  if (!s.centro && s.frase) h += '<div class="domanda">È una spesa della <b>palestra</b> o della <b>società</b>? Tocca qui sotto, nel campo Centro.</div>';
+  if (!s.centro && s.frase) h += '<div class="domanda">È una spesa della <b>palestra</b>, della <b>società</b> o <b>generale</b> (banca, commercialista, assicurazione)? Tocca qui sotto, nel campo Centro.</div>';
   if (!s.mezzo && s.frase) h += '<div class="domanda">' + (s.personale ? 'Pagata da te: con la <b>tua carta</b> o con i <b>tuoi contanti</b>?' : 'Come l\'hai pagata? Scegli in "Pagato con".') + '</div>';
   srEl('domande').innerHTML = h;
 }
@@ -600,7 +604,7 @@ function srCreaDaCampo() {
 // ── VOCE (Web Speech API, Chrome Android) ──
 // v0.18: ascolto lungo. Chrome chiude ogni sessione dopo una breve pausa: la riapriamo subito
 // e accodiamo il testo finche' non si tocca il pulsante o passano SR_SILENZIO_MS senza parole.
-var SR_SILENZIO_MS = 12000;
+var SR_SILENZIO_MS = 20000; // v0.26: prima 12 s
 // opz: { btn, campo, prima (testo gia' presente), etichetta (testo pulsante a riposo), onFine(testoCompleto, haDettato) }
 function srAscoltoLungo(opz) {
   var SRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -750,7 +754,7 @@ function srValidaForm(s) {
   var err = [];
   if (s.importo == null || !(s.importo > 0)) err.push('importo');
   if (!s.categoria) err.push('voce di spesa');
-  if (!s.centro) err.push('centro (Palestra o Società)');
+  if (!s.centro) err.push('gestione (Palestra, Società o Generale)');
   if (!s.mezzo) err.push('come è stata pagata');
   if (!s.data) err.push('data');
   return err;
@@ -970,7 +974,7 @@ function srApriModifica(id) {
   SR.modificaId = id;
   var cen = srCentroDi(m);
   var blocc = srBloccata(m);
-  SR.s = { tipoMov: m.tipoMovimento, importo: Number(m.importoEur), candidatiImporto: [], data: m.dataDocumento, centro: cen === 'PALESTRA' || cen === 'SPORT' ? cen : null,
+  SR.s = { tipoMov: m.tipoMovimento, importo: Number(m.importoEur), candidatiImporto: [], data: m.dataDocumento, centro: cen === 'PALESTRA' || cen === 'SPORT' || cen === 'GENERALE' ? cen : null,
     categoria: m.categoriaCodice, categorieAmbigue: [], propostaCategoria: null, mezzo: srMezzoDi(m), personale: false, natura: m.natura || null,
     documento: m.documento || null, descrizione: m.note || '', frase: '', parole: [], bloccati: { importo: blocc } };
   srEl('frase').value = '';
@@ -1154,7 +1158,7 @@ function srStampaElenco() {
     lista.map(function (m) {
       var cen = srCentroDi(m);
       return '<tr' + (m.stato === 'ANNULLATO' ? ' style="color:#999;text-decoration:line-through"' : '') + '><td>' + srDataIt(m.dataDocumento) + '</td><td>' + srEsc((m.numeroMovimento || '').replace(/^MOV-/, '')) + '</td><td>' + srEsc(srNomeCategoria(m.categoriaCodice)) + '</td><td>' +
-        (cen === 'PALESTRA' ? 'Palestra' : cen === 'SPORT' ? 'Società' : '—') + '</td><td>' + srEsc(srEtichettaMezzo(m)) + (m.anticipatoDa && m.stato === 'DA_PAGARE' ? ' (da rimb.)' : '') + '</td><td>' + srEsc((m.note || '').slice(0, 90)) + '</td><td>' +
+        (cen === 'PALESTRA' ? 'Palestra' : cen === 'SPORT' ? 'Società' : cen === 'GENERALE' ? 'Generale' : '—') + '</td><td>' + srEsc(srEtichettaMezzo(m)) + (m.anticipatoDa && m.stato === 'DA_PAGARE' ? ' (da rimb.)' : '') + '</td><td>' + srEsc((m.note || '').slice(0, 90)) + '</td><td>' +
         (m.fotoDocId ? 'sì' : '') + '</td><td class="n">' + (m.tipoMovimento === 'ENTRATA' ? '+' : '−') + ' ' + srEuro(m.importoEur) + '</td></tr>';
     }).join('') + '</table>';
   srApriStampa('Movimenti ' + iv.label, corpo);
@@ -1325,7 +1329,7 @@ function srStampaNotaSpese() {
     '<table><tr><th>Data</th><th>Voce</th><th>Centro</th><th>Pagato con</th><th>Descrizione</th><th>Doc.</th><th>Stato</th><th class="n">Importo</th></tr>' +
     lista.map(function (m) {
       var cen = srCentroDi(m);
-      return '<tr><td>' + srDataIt(m.dataDocumento) + '</td><td>' + srEsc(srNomeCategoria(m.categoriaCodice)) + '</td><td>' + (cen === 'PALESTRA' ? 'Palestra' : cen === 'SPORT' ? 'Società' : '—') + '</td><td>' +
+      return '<tr><td>' + srDataIt(m.dataDocumento) + '</td><td>' + srEsc(srNomeCategoria(m.categoriaCodice)) + '</td><td>' + (cen === 'PALESTRA' ? 'Palestra' : cen === 'SPORT' ? 'Società' : cen === 'GENERALE' ? 'Generale' : '—') + '</td><td>' +
         srEsc(SR_MEZZI[m.mezzoPagamento] ? SR_MEZZI[m.mezzoPagamento].breve : '') + '</td><td>' + srEsc((m.note || '').slice(0, 80)) + '</td><td>' + srEsc(SR_DOCUMENTI[m.documento] || '') + (m.fotoDocId ? ' (foto)' : '') + '</td><td>' +
         (m.stato === 'DA_PAGARE' ? 'da rimborsare' : 'rimborsato ' + srDataIt(m.rimborso && m.rimborso.data)) + '</td><td class="n">' + srEuro(m.importoEur) + '</td></tr>';
     }).join('') + '<tr class="tot"><td colspan="7">Totale del mese</td><td class="n">' + srEuro(tot) + '</td></tr>' +

@@ -1,4 +1,5 @@
-<!-- economia.html | v0.3 · 01/12/2026 20:40 · BK -->
+<!-- economia.html | v0.4 · 01/12/2026 22:45 · BK -->
+<!-- v0.4: modalita' prova (barra rossa), estratti, note, ricevute, relazione (economia-app v0.4) -->
 <!-- v0.1: app unica della parte economica per smartphone (Registra · Da sistemare · Movimenti · Conti e bilancio) -->
 <!DOCTYPE html>
 <html lang="it">
@@ -115,6 +116,9 @@ details summary{font-weight:700;min-height:44px;display:flex;align-items:center;
 .ok-msg{color:var(--ok);font-weight:600}.errore{color:var(--err)}.domanda{color:var(--mu)}
 .btn-green,.btn-gray{min-height:52px;border:none;border-radius:12px;font-weight:700;cursor:pointer}
 .btn-green{background:var(--ok);color:#fff}.btn-gray{background:var(--bg3);color:var(--tx);border:1.5px solid var(--bd)}
+#prova-bar{position:sticky;top:0;z-index:25;background:var(--err);color:#fff;text-align:center;font-weight:800;padding:8px}
+#prova-bar a{color:#fff}
+body.in-prova .top{top:38px}
 /* login */
 #login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
 #login .card{width:100%;max-width:380px}
@@ -135,6 +139,7 @@ details summary{font-weight:700;min-height:44px;display:flex;align-items:center;
   <button class="btn big oro" onclick="eaLogin()">Entra</button><div id="l-err" class="errore" style="margin-top:8px"></div></div></div>
 
 <div id="app" style="display:none">
+  <div id="prova-bar" style="display:none">🧪 MODALITÀ PROVA: niente viene salvato · <a href="javascript:eaImpostaProva(false)">esci</a></div>
   <div class="top"><div><b>💶 Economia</b><div class="cassa" id="cassa-top"></div></div><button class="menu" onclick="eaMenu()" aria-label="Altro">☰</button></div>
   <div id="main"></div>
   <nav class="tabbar">
@@ -158,8 +163,11 @@ details summary{font-weight:700;min-height:44px;display:flex;align-items:center;
 <script src="spese-rapide-voce.js"></script>
 <script src="economia-regole.js?v=0.2"></script>
 <script src="economia-bilancio.js?v=0.6"></script>
-<script src="documenti-pdf.js"></script>
-<script src="economia-app.js?v=0.3"></script>
+<script src="documenti-pdf.js?v=0.5"></script>
+<script src="economia-import-banca.js?v=1.2"></script>
+<script src="economia-import-carta.js?v=0.5"></script>
+<script src="economia-import-banca-ui.js?v=1.3"></script>
+<script src="economia-app.js?v=0.4"></script>
 <script>eaAvvia();</script>
 </body>
 </html>
