@@ -2,7 +2,7 @@
 // Versione: 20260321_1057
 // Si aggiorna automaticamente ad ogni nuova build
 
-var CACHE_NAME = 'basket052441-20261201_1130'; // 01/12/2026: gestionale v7.20 (allinea solo stagione in corso), admin v9.72
+var CACHE_NAME = 'basket052441-20261201_1245'; // 01/12/2026: gestionale v7.21 (import Lista Movimenti carta), admin v9.73 (correggi: data, CSV, annulla selezionati; previsioni a schede)
 var CACHE_URLS = [
   './basket052441.html',
   './basket-core.js',

@@ -1,4 +1,5 @@
-<!-- basket052441-admin.html | v9.72 · 01/12/2026 09:00 -->
+<!-- basket052441-admin.html | v9.73 · 01/12/2026 12:45 -->
+<!-- v9.73: Correggi movimenti: data modificabile, Esporta CSV, Annulla i selezionati; previsioni del bilancio a schede; Sistemazione con estratto Tasca salvato e gruppo Cassa -->
 <!-- v9.72: Economia: nuove schede "Bilancio per gestione" (economia-bilancio.js: Palestra/Attivita' sportiva/Generale, previsioni, situazione finanziaria, debiti verso chi ha anticipato) , "Sistemazione" (economia-sistemazione.js, con estratto Tasca CSV) e "Correggi movimenti" (economia-correzioni.js: scopo della spesa, categoria proposta, modifica multipla) -->
 <!-- v9.71: nuova sezione "Unisci doppioni atleti"; import CSI: abbinamento anche per nome+nascita, fix dirigenti (basket-core v1.8) -->
 <!-- v9.70: elenchi atleti SEMPRE alfabetici cognome+nome dopo il criterio (_cmpAtl, basket-core v1.7) -->
@@ -153,8 +154,8 @@
   <script src="economia-report-ui.js?v=1.4"></script>
   <script src="economia-regole.js?v=0.2"></script>
   <script src="economia-sistemazione.js?v=0.7"></script>
-  <script src="economia-bilancio.js?v=0.3"></script>
-  <script src="economia-correzioni.js?v=0.4"></script>
+  <script src="economia-bilancio.js?v=0.4"></script>
+  <script src="economia-correzioni.js?v=0.5"></script>
   <script src="verbali-core.js"></script>
   <script src="verbali-admin-ui.js"></script>
   <script src="verbali-content-ui.js"></script>
@@ -168,7 +169,7 @@
   <div style="text-align:center;margin-bottom:20px;">
     <div style="font-size:28px;font-weight:bold;color:#c8a84b">&#9881;&#65039; Admin DB</div>
     <div style="font-size:13px;color:#6a8a9a;margin-top:4px">Basket052441 &mdash; Accesso riservato</div>
-    <div style="font-size:10px;color:#3a5070;margin-top:4px">Build v9.72 · 01/12/2026 09:00 <button onclick="_diagToggle()" style="background:none;border:none;color:#3a5070;cursor:pointer;font-size:12px;padding:2px 6px;min-height:44px;min-width:44px">🔧</button></div>
+    <div style="font-size:10px;color:#3a5070;margin-top:4px">Build v9.73 · 01/12/2026 12:45 <button onclick="_diagToggle()" style="background:none;border:none;color:#3a5070;cursor:pointer;font-size:12px;padding:2px 6px;min-height:44px;min-width:44px">🔧</button></div>
   </div>
   <div class="card">
     <label>Email</label>
@@ -187,7 +188,7 @@
 <div class="topbar">
   <div>
     <div class="topbar-title">⚙️ Admin · Basket 052441</div>
-    <div class="topbar-sub">Build v9.72 · 01/12/2026 09:00</div>
+    <div class="topbar-sub">Build v9.73 · 01/12/2026 12:45</div>
   </div>
   <div class="topbar-right">
     <span id="status-dot"></span>
@@ -676,7 +677,8 @@ document.addEventListener('DOMContentLoaded', function(){ setTimeout(_navTabsFad
     .eb-sez td{font-weight:bold;color:#c8a84b}.eb-tot td{font-weight:bold;border-top:1.5px solid #4a6080}.eb-ris td{font-weight:bold;font-size:15px;color:#22a85a}.eb-ris.neg td{color:#e05565}
     .eb-n,.eb-prec{color:#8fa6bd;font-size:12.5px}.eb-in{width:110px;text-align:right;font-size:14px}
     .ec-card{border-top:1px solid #1d3048;padding:8px 4px;font-size:14px}.ec-riga1 input{width:22px;height:22px;vertical-align:middle}.ec-banca{word-break:break-word;margin:3px 0}
-    .ec-scopo,.ec-sel{display:block;width:100%;box-sizing:border-box;font-size:15px;margin:4px 0;padding:6px}.ec-mod{background:#10261a}.ec-tutti{font-size:14px;margin:4px 0}.ec-btn-ann{font-size:13px;margin-top:2px}.ec-ann{color:#e05565;font-weight:bold;margin-top:4px}
+    .ec-scopo,.ec-sel{display:block;width:100%;box-sizing:border-box;font-size:15px;margin:4px 0;padding:6px}.ec-mod{background:#10261a}.ec-tutti{font-size:14px;margin:4px 0}.ec-btn-ann{font-size:13px;margin-top:2px}.ec-data{font-size:13px;color:#8fa6bd;margin:2px 0}.ec-data input{font-size:14px}
+    .eb-prev{border-top:1px solid #1d3048;padding:8px 2px;font-size:14px}.eb-prev-tit{margin-bottom:4px}.eb-prev-riga{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.eb-prev-riga select{font-size:14px;max-width:100%}.eb-prev-nota{flex:1;min-width:160px;font-size:14px}.ec-ann{color:#e05565;font-weight:bold;margin-top:4px}
     .es-cs{width:40%;min-width:140px}.es-cs select{width:100%;max-width:none!important;font-size:14px}
   </style>
   <div id="eco-gestioni-wrap" style="display:none;">
@@ -708,6 +710,7 @@ document.addEventListener('DOMContentLoaded', function(){ setTimeout(_navTabsFad
       <span class="es-n">Ai selezionati:</span><select id="ec-m-cat"></select><select id="ec-m-cen"></select>
       <button type="button" onclick="ecApplicaMultipla()">Applica</button>
       <button type="button" onclick="ecAnnullaSelezionati()">🗑️ Annulla i selezionati</button>
+      <button type="button" onclick="ecCSV()">⬇️ Esporta CSV</button>
       <button type="button" class="es-btn" id="ec-btn-salva" onclick="ecSalva()" disabled>💾 Salva modifiche</button>
       <span id="ec-stato" class="es-n"></span>
     </div>
@@ -839,7 +842,7 @@ function _cacheInit(){
   _CACHE.stagioni=Array.from(annate).sort().reverse();
 }
 
-var BUILD_VERSION = "v9.72 · 01/12/2026 09:00";
+var BUILD_VERSION = "v9.73 · 01/12/2026 12:45";
 var BUILD_DATE = "21/03/2026";
 var _fbApp=null,_db=null,_fbReady=false,_saveTimer=null;
 var _FB_SEZIONI = ["atleti","pagamenti","allenamenti","presenze","ricevute","listar"];

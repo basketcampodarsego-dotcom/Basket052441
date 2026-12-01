@@ -1,6 +1,7 @@
 // ────────────────────────────────────────────────────────────
 // FILE: economia-import-banca.js — ASD Basket Campodarsego
-// VERSIONE: v1.1 · 25/11/2026 07:30 · BK
+// VERSIONE: v1.2 · 01/12/2026 12:45 · BK
+// v1.2: ecoImportRilevaTipoPDF riconosce la "Lista Movimenti" della carta come CARTA.
 // v1.1: (Alberto 25/11/2026: "non so cosa devo fare con questa schermata")
 //   - riga POSSIBILE DUPLICATO: porta con se' il movimento gia' in Economia con cui
 //     coincide (duplicatoDi: numero, data, importo, descrizione, categoria);
@@ -491,6 +492,7 @@ function ecoImportRilevaTipoPDF(txt) {
   if (/RICARICA DA HB BANCA COLLOCATRICE/.test(t)) puntiCarta++;
   if (/DATA ACQUISTO\s+DATA REGISTR/.test(t)) puntiCarta += 2; // intestazione tabella, molto specifica
   if (/CARTABCC/.test(t)) puntiCarta++;
+  if (/LISTA MOVIMENTI/.test(t) && /(PREPAID|NUMERO CARTA)/.test(t)) puntiCarta += 3; // v1.2: "Lista Movimenti" del sito della carta (01/12/2026)
   if (/IBAN\s*IT\d{2}/.test(t) || /IBAN\s*IT\s*\d{2}/.test(t)) puntiBanca++;
   if (/DETTAGLIO MOVIMENTI/.test(t)) puntiBanca++;
   if (/DATA CONTABILE\s+DATA VALUTA/.test(t)) puntiBanca += 2;

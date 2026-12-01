@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-bilancio.js — ASD Basket Campodarsego
-// VERSIONE: v0.3 · 01/12/2026 04:20 · BK
+// VERSIONE: v0.4 · 01/12/2026 12:25 · BK
+// v0.4: previsioni a schede leggibili da telefono (titolo con voce, gestione, importo; pulsante Togli).
 // v0.3: "Proponi" usa la data di oggi anche con il consuntivo al 31/12 (movimenti di dicembre gia' registrati inclusi).
 // v0.2: controllo "spese di carta senza scopo" (descrizioneUtente).
 // BILANCIO AUTOMATICO PER GESTIONI (richiesta Alberto 01/12/2026). Si rigenera da solo dai movimenti:
@@ -241,14 +242,17 @@ function ebHtmlPrevisioni() {
   var cen = ER_CENTRI.map(function (c) { return [c.codice, c.descrizione]; });
   function sel(id, campo, val, opz) { return '<select onchange="ebPrevCampo(\'' + id + '\',\'' + campo + '\',this.value)">' + opz.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === val ? ' selected' : '') + '>' + esEsc(o[1]) + '</option>'; }).join('') + '</select>'; }
   var h = '<div class="eb-b"><h4>Previsioni fino al 31/12/' + EB.anno + '</h4><p class="es-p">Entrate e spese che arriveranno ma non ci sono ancora (es. bollette di dicembre). Restano separate dai movimenti.</p>';
-  h += '<table class="eb-t"><thead><tr><th>Gestione</th><th>Tipo</th><th>Voce</th><th>Importo</th><th>Nota</th><th></th></tr></thead><tbody>';
   EB.prev.forEach(function (p) {
     var cats = ER_CATEGORIE.filter(function (c) { return (!c.tipo || c.tipo === p.tipo) && !c.natura; }).map(function (c) { return [c.codice, c.descrizione]; });
-    h += '<tr><td>' + sel(p.id, 'centro', p.centro, cen) + '</td><td>' + sel(p.id, 'tipo', p.tipo, [['ENTRATA', 'Entrata'], ['USCITA', 'Uscita']]) + '</td><td>' + sel(p.id, 'categoria', p.categoria, cats) + '</td>' +
-      '<td><input type="number" step="0.01" class="eb-in" value="' + (Number(p.importo) || 0).toFixed(2) + '" onchange="ebPrevCampo(\'' + p.id + '\',\'importo\',this.value)"></td>' +
-      '<td><input type="text" style="width:100%;min-width:160px" value="' + esEsc(p.nota || '') + '" onchange="ebPrevCampo(\'' + p.id + '\',\'nota\',this.value)"></td><td><button type="button" onclick="ebPrevElimina(\'' + p.id + '\')">🗑️</button></td></tr>';
+    var std = erCategoriaStd(p.categoria), cenD = (ER_CENTRI.find(function (c) { return c.codice === p.centro; }) || {}).descrizione || p.centro;
+    h += '<div class="eb-prev">' +
+      '<div class="eb-prev-tit">' + (p.tipo === 'ENTRATA' ? '➕ Entrata' : '➖ Uscita') + ' · <b>' + esEsc(std ? std.descrizione : p.categoria) + '</b> · ' + esEsc(cenD) + ' · <b>' + esEuro(p.importo) + '</b></div>' +
+      '<div class="eb-prev-riga">' + sel(p.id, 'centro', p.centro, cen) + sel(p.id, 'tipo', p.tipo, [['ENTRATA', 'Entrata'], ['USCITA', 'Uscita']]) + sel(p.id, 'categoria', p.categoria, cats) + '</div>' +
+      '<div class="eb-prev-riga"><input type="number" step="0.01" class="eb-in" value="' + (Number(p.importo) || 0).toFixed(2) + '" onchange="ebPrevCampo(\'' + p.id + '\',\'importo\',this.value)"> ' +
+      '<input type="text" class="eb-prev-nota" value="' + esEsc(p.nota || '') + '" onchange="ebPrevCampo(\'' + p.id + '\',\'nota\',this.value)"></div>' +
+      '<button type="button" onclick="ebPrevElimina(\'' + p.id + '\')">🗑️ Togli questa previsione</button></div>';
   });
-  h += '</tbody></table><p><button type="button" onclick="ebPrevAggiungi()">➕ Aggiungi</button> <button type="button" onclick="ebPrevProponi()">💡 Proponi dagli stessi mesi del ' + (EB.anno - 1) + '</button> <button type="button" class="es-btn" onclick="ebPrevSalva()">💾 Salva previsioni</button></p></div>';
+  h += '<p><button type="button" onclick="ebPrevAggiungi()">➕ Aggiungi</button> <button type="button" onclick="ebPrevProponi()">💡 Proponi dagli stessi mesi del ' + (EB.anno - 1) + '</button> <button type="button" class="es-btn" onclick="ebPrevSalva()">💾 Salva previsioni</button></p></div>';
   return h;
 }
 function ebPrevCampo(id, campo, v) {

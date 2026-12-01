@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-correzioni.js — ASD Basket Campodarsego
-// VERSIONE: v0.4 · 01/12/2026 12:00 · BK
+// VERSIONE: v0.5 · 01/12/2026 12:35 · BK
+// v0.5: data modificabile su ogni movimento; "Esporta CSV" dell'elenco filtrato (con lo scopo).
 // v0.4: "Annulla i selezionati" (annullamento in blocco, con un motivo).
 // v0.3: pulsante "Annulla questa spesa" su ogni movimento (con motivo, ripristinabile prima del salvataggio).
 // v0.2: elenco a schede una sotto l'altra (leggibile da telefono): data/importo, descrizione banca, scopo, categoria, gestione.
@@ -115,6 +116,7 @@ function ecRender() {
       '<div class="ec-riga1"><input type="checkbox"' + (EC.sel[id] ? ' checked' : '') + ' onchange="EC.sel[\'' + id + '\']=this.checked;ecRender()"> ' +
       '<b>' + esEsc((m.dataDocumento || '').split('-').reverse().join('/')) + '</b> · <b>' + (m.tipoMovimento === 'ENTRATA' ? '+' : '−') + esEuro(m.importoEur) + '</b> · <span class="es-n">' + esEsc(ecNomeConto(m.contoFinanziarioId)) + (m.anticipatoDa ? ' · da rimborsare' : '') + ' · ' + esEsc(m.numeroMovimento || '') + '</span></div>' +
       '<div class="es-nota ec-banca">' + esEsc(m.note || '') + '</div>' +
+      '<div class="ec-data">Data: <input type="date" value="' + esEsc(m.dataDocumento || '') + '" onchange="ecData(\'' + id + '\',this.value)"></div>' +
       '<input type="text" class="ec-scopo" placeholder="Scopo: a cosa è servita (es. Tapo T110 sensori porta)" value="' + esEsc(m.descrizioneUtente || '') + '" onchange="ecScopo(\'' + id + '\',this.value)">' +
       '<select class="ec-sel" onchange="ecCampo(\'' + id + '\',\'categoriaCodice\',this.value,true)">' + oc + '</select>' +
       '<select class="ec-sel" onchange="ecCampo(\'' + id + '\',\'centroCostoCodice\',this.value)">' + og + '</select>' +
@@ -186,6 +188,29 @@ function ecRipristina(id) {
   var r = EC.mod[id]; if (!r) return;
   ['stato', 'motivoAnnullamento', 'dataAnnullamento'].forEach(function (k) { if (k in r.prima) ecSet(id, k, r.prima[k]); });
   ecRender();
+}
+// Cambio data: se il movimento era pagato lo stesso giorno, sposta anche la data di pagamento; l'anno segue la data
+function ecData(id, v) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(v)) return;
+  var m = ecCorrente(EC.mov.find(function (x) { return x.id === id; }));
+  if (m.dataPagamento && m.dataPagamento === m.dataDocumento) ecSet(id, 'dataPagamento', v);
+  ecSet(id, 'dataDocumento', v);
+  var a = parseInt(v.slice(0, 4), 10); if (a !== m.annoEsercizio) ecSet(id, 'annoEsercizio', a);
+  ecRender();
+}
+// Esporta in CSV l'elenco filtrato (con lo scopo)
+function ecCSV() {
+  if (!EC.vista.length) { alert('Nessun movimento in elenco.'); return; }
+  function c(v) { v = String(v == null ? '' : v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  var L = ['Data;Numero;Tipo;Importo;Conto;Stato;Categoria;Gestione;Descrizione banca;Scopo;Da rimborsare'];
+  EC.vista.forEach(function (m0) {
+    var m = ecCorrente(m0), cen = ecCentri().find(function (x) { return x.codice === m.centroCostoCodice; });
+    L.push([m.dataDocumento, m.numeroMovimento, m.tipoMovimento === 'ENTRATA' ? 'Entrata' : 'Uscita', (Number(m.importoEur) || 0).toFixed(2).replace('.', ','),
+      ecNomeConto(m.contoFinanziarioId), m.stato, ecDescrCat(m.categoriaCodice), cen ? cen.descrizione : (m.centroCostoCodice || ''), m.note, m.descrizioneUtente, m.anticipatoDa && m.stato === 'DA_PAGARE' ? 'si' : ''].map(c).join(';'));
+  });
+  var blob = new Blob(['\ufeff' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'movimenti_filtrati_' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); a.remove(); esLog('esportati ' + EC.vista.length + ' movimenti (Correggi)', 'ok');
 }
 function ecSelTutti(v) { EC.vista.forEach(function (m) { EC.sel[m.id] = v; }); ecRender(); }
 function ecApplicaMultipla() {

@@ -1,6 +1,7 @@
 // ────────────────────────────────────────────────────────────
 // FILE: economia-import-carta.js — ASD Basket Campodarsego
-// VERSIONE: v0.4 · 27/11/2026 00:45 · BK
+// VERSIONE: v0.5 · 01/12/2026 12:45 · BK
+// v0.5: legge anche la "Lista Movimenti" del sito della carta (ecoImportEstraiRigheCartaLista), unico formato rimasto.
 // v0.4: righe carta marcate fonte 'CARTA' -> movimento con mezzo carta Tasca (economia-import-banca-ui v1.2).
 // v0.3: doppioni con stessa data, importo e descrizione dell'estratto = gia' presenti
 //   (non proposti), come nell'import banca v1.1.
@@ -38,6 +39,7 @@
 // ────────────────────────────────────────────────────────────
 
 function ecoImportEstraiRigheCarta(txt) {
+  // v0.5: se il formato CartaBCC non da' righe, prova la "Lista Movimenti" (ecoImportEstraiRigheCartaLista)
   var righe = (txt || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
   // Formato CartaBCC: DD/MM/YYYY DD/MM/YYYY DESCRIZIONE ...  IMPORTO
   // (importo in fondo, a differenza del formato bancario BCC Roma)
@@ -55,8 +57,42 @@ function ecoImportEstraiRigheCarta(txt) {
       descrizione: descrizione
     });
   });
+  if (!movimenti.length && /LISTA MOVIMENTI/i.test(txt || '')) movimenti = ecoImportEstraiRigheCartaLista(txt);
   diag('ecoImportEstraiRigheCarta: ' + movimenti.length + ' righe movimento trovate', 'info');
   return movimenti;
+}
+
+// v0.5 (01/12/2026): "Lista Movimenti" scaricata dal sito della carta (l'unico formato rimasto: l'estratto
+// mensile CartaBCC non c'e' piu'). Ogni movimento: riga con data acquisto [+ data registrazione] e inizio
+// descrizione; poi (stessa riga o successive) "importo originale  importo EURO  commissioni" col PUNTO
+// decimale. Si legge solo la sezione movimenti, non le "Autorizzazioni" (non ancora contabilizzate).
+function ecoImportEstraiRigheCartaLista(txt) {
+  var righe = String(txt || '').split('\n').map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+  var mov = [], cur = null, inMov = false;
+  var reData = /^(\d{2}\/\d{2}\/\d{4})(?:\s+(\d{2}\/\d{2}\/\d{4}))?\s*(.*)$/;
+  var reImp = /(-?\d+\.\d{2})\s+(-?\d+\.\d{2})\s+(-?\d+\.\d{2})/;
+  for (var i = 0; i < righe.length; i++) {
+    var l = righe[i];
+    if (/^Lista Movimenti/i.test(l)) { inMov = true; continue; }
+    if (/^Lista Autorizzazioni/i.test(l)) { inMov = false; cur = null; continue; }
+    if (!inMov) continue;
+    var md = reData.exec(l);
+    if (md) { cur = { dataContabile: md[1], dataValuta: md[2] || md[1], descrizione: '', resto: md[3] }; l = md[3]; }
+    if (!cur) continue;
+    var mi = reImp.exec(l);
+    if (mi) {
+      cur.descrizione = (cur.descrizione + ' ' + l.slice(0, mi.index)).replace(/\s+/g, ' ').trim();
+      var dopo = righe[i + 1] || '';
+      if (dopo && !reData.test(dopo) && !reImp.test(dopo) && !/^(Totale|Lista|Pagina|Data)/i.test(dopo)) { cur.descrizione += ' ' + dopo.replace(/^\d{2}:\d{2}:\d{2}\s*/, ''); i++; }
+      mov.push({ dataContabile: cur.dataContabile, dataValuta: cur.dataValuta, importo: parseFloat(mi[2]), descrizione: cur.descrizione.trim() });
+      cur = null;
+    } else if (!md) {
+      cur.descrizione += ' ' + l;
+    } else {
+      cur.descrizione = l;
+    }
+  }
+  return mov;
 }
 
 // ── Suggerimento categoria per spese carta — stesso principio del
