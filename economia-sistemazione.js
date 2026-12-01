@@ -1,6 +1,9 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-sistemazione.js — ASD Basket Campodarsego
-// VERSIONE: v0.3 · 01/12/2026 03:30 · BK
+// VERSIONE: v0.5 · 01/12/2026 04:00 · BK
+// v0.5: l'estratto Tasca caricato resta salvato (economiaEstrattoTasca) e si usa da solo nelle analisi successive;
+//   senza estratto le spese gia' sul conto Tasca non vengono piu' proposte come pagamento esterno.
+// v0.4: gruppo CASSA: spese in cassa doppioni di altre (Annulla) o acquisti online con PostePay (Pagamento esterno).
 // v0.3: doppioni: la descrizione scritta a mano diventa lo scopo (descrizioneUtente) del movimento dell'estratto,
 //   che prende anche la categoria/gestione scelte a mano.
 // v0.3: estratto della carta Tasca (CSV) facoltativo: ogni riga trova il suo movimento -> conto Tasca; righe
@@ -186,6 +189,7 @@ function esCalcola(movimenti, cfg, conti, anno, estratto) {
   var ultimaImport = {};
   attivi.forEach(function (m) { if (erDaImport(m)) { var c = contoDopo(m); if (!ultimaImport[c] || m.dataDocumento > ultimaImport[c]) ultimaImport[c] = m.dataDocumento; } });
   attivi.forEach(function (m) {
+    if (!estrDa && idsCarte.indexOf(m.contoFinanziarioId) >= 0) return; // gia' sulla Tasca e senza estratto caricato: non si tocca
     if (giaAccoppiato[m.id] || inEstratto[m.id] || m.tipoMovimento !== 'USCITA' || m.stato !== 'PAGATO' || erDaImport(m) || m.anticipatoDa) return;
     var catStd = erMappaCategoria(m.categoriaCodice, descrCat(m.categoriaCodice), 'USCITA');
     if (catStd && catStd.natura) return;
@@ -206,6 +210,29 @@ function esCalcola(movimenti, cfg, conti, anno, estratto) {
     nuovaProposta({ gruppo: 'ESTERNI', movId: m.id, mov: riassunto(m), cambi: {},
       testo: coperto ? 'Non c\'è né nell\'estratto BCC né in quello della Tasca: pagata da te (PostePay/contanti) o da annullare?' + (daBanca ? ' (di solito si paga con bonifico: se non è mai stata pagata o è un doppione, scegli Annulla)' : '') : ricarica ? 'Ricarica Tasca nello stesso periodo: probabilmente pagata con la Tasca (l\'import della carta l\'ha presa per doppione)' : personale ? 'La descrizione dice che l\'hai pagata tu: va nei rimborsi?' : 'Inserita a mano sul ' + (idsCarte.indexOf(c) >= 0 ? 'conto carta' : 'conto BCC') + ' ma non c\'è né nell\'estratto BCC né in quello della carta: con cosa l\'hai pagata?' + (daBanca ? ' (di solito si paga con bonifico: se è un doppione o non è mai stata pagata, scegli Annulla)' : ''),
       opzioni: ['ESTERNO', 'TASCA', 'ANNULLA', 'LASCIA'], sceltaDefault: def, certezza: personale ? 'media' : 'bassa' });
+  });
+
+  // ── 6b. spese registrate in CASSA: doppioni di spese gia' registrate altrove, oppure pagate con la PostePay
+  // (acquisti online: Tapo, router, sensori, SIM...). Mai cambiate senza conferma.
+  var giaProposti = {};
+  out.proposte.forEach(function (p) { if (p.gruppo === 'ESTERNI' || p.gruppo === 'DOPPIONI') giaProposti[p.movId] = true; });
+  var annullaCassa = {};
+  if (cassa) attivi.forEach(function (m) {
+    if (contoDopo(m) !== cassa.id || m.tipoMovimento !== 'USCITA' || m.stato !== 'PAGATO' || m.anticipatoDa || giaProposti[m.id] || erDaImport(m)) return;
+    var cs = erMappaCategoria(m.categoriaCodice, descrCat(m.categoriaCodice), 'USCITA');
+    if (cs && cs.natura) return;
+    var gemello = attivi.filter(function (x) {
+      if (x.id === m.id || annullaCassa[x.id] || manDoppi[x.id] || x.tipoMovimento !== 'USCITA' || Math.abs(x.importoEur - m.importoEur) > 0.005) return false;
+      if (erGiorni(x.dataDocumento, m.dataDocumento) > 10) return false;
+      if (contoDopo(x) === cassa.id && !x.anticipatoDa) return String(x.numeroMovimento || x.id) < String(m.numeroMovimento || m.id); // tra due in cassa si tiene il primo
+      return true;
+    }).sort(function (a, b) { return (contoDopo(a) === cassa.id ? 1 : 0) - (contoDopo(b) === cassa.id ? 1 : 0); })[0];
+    var online = /tapo|router|ripetitor|sensor|sim |iliad|amazon|online|postepay|rimbors|nota spese|dispositiv/i.test(m.note || '');
+    var def = gemello ? 'ANNULLA' : 'ESTERNO'; // Alberto 01/12: acquisti non fatti con la Tasca = PostePay personale o contanti suoi, da rimborsare
+    if (gemello) annullaCassa[m.id] = true;
+    nuovaProposta({ gruppo: 'CASSA', movId: m.id, mov: riassunto(m), cambi: {},
+      testo: gemello ? 'Sembra un doppione di ' + (gemello.numeroMovimento || '') + ' del ' + String(gemello.dataDocumento).split('-').reverse().join('/') + ' (' + (gemello.note || '').slice(0, 50) + '): annullare?' : online ? 'Registrata in cassa ma è un acquisto online: pagata con la PostePay (da rimborsare)' : 'Pagata con PostePay o contanti tuoi (da rimborsare)? Se è uscita davvero dalla cassa della società scegli Lascia com\'è',
+      opzioni: ['ESTERNO', 'ANNULLA', 'LASCIA'], sceltaDefault: def, certezza: gemello ? 'media' : 'bassa' });
   });
 
   out.tascaSenzaEstratto = [];
@@ -306,7 +333,7 @@ function esApplicaScelte(calc, scelte, movimenti, cfg, conti, sessione, utente) 
       n.correzioni = [{ il: adesso, sessione: sessione, regole: ['creato dalla sistemazione: contropartita ricarica Tasca'], prima: null }];
       nuovi.push(n); rie.giroconti++;
     }
-    else if (p.gruppo === 'ESTERNI') {
+    else if (p.gruppo === 'ESTERNI' || p.gruppo === 'CASSA') {
       if (s === 'ESTERNO') { cambia(p.movId, { stato: 'DA_PAGARE', dataPagamento: null, contoFinanziarioId: null, metodoPagamento: null, anticipatoDa: 'Alberto', mezzoPagamento: /contant/i.test((prendi(p.movId).mov.note) || '') ? 'CONTANTI_PERSONALI' : 'CARTA_PERSONALE' }, 'pagamento esterno (da rimborsare)'); rie.esterni++; }
       if (s === 'TASCA' && idTasca) { cambia(p.movId, { contoFinanziarioId: idTasca, mezzoPagamento: 'CARTA_TASCA' }, 'conto Carta Tasca'); rie.tasca++; }
       if (s === 'ANNULLA') { cambia(p.movId, { stato: 'ANNULLATO', motivoAnnullamento: 'Senza riscontro negli estratti: annullato nella sistemazione economia' }, 'annullato (senza riscontro)'); prendi(p.movId).mov.dataAnnullamento = adesso.slice(0, 10); rie.doppioni++; }
@@ -348,6 +375,7 @@ function esAnnullaSessione(movimenti, sessione, utente) {
 var ES_GRUPPI = [
   { g: 'DOPPIONI', t: 'Doppioni', d: 'Stessa spesa inserita a mano e arrivata con l\'estratto. Si tiene quella dell\'estratto (con la tua descrizione), l\'altra viene annullata. Spuntate solo quelle a 4 giorni o meno.' },
   { g: 'ESTERNI', t: 'Spese senza riscontro negli estratti', d: 'Inserite a mano ma assenti negli estratti BCC e Tasca. Scegli: Pagamento esterno (l\'hai anticipata tu, va nei rimborsi), Carta Tasca, Annulla (non è mai stata pagata o è un doppione), Lascia com\'è.' },
+  { g: 'CASSA', t: 'Spese registrate in cassa da controllare', d: 'Doppioni di spese già registrate (proposto Annulla); le altre sono proposte come Pagamento esterno (PostePay o contanti tuoi, da rimborsare). Se sono uscite davvero dalla cassa della società scegli Lascia com\'è.' },
   { g: 'SENZA_GESTIONE', t: 'Movimenti senza gestione', d: 'Scegli a quale gestione appartengono.' },
   { g: 'CLASSIFICA', t: 'Categoria / gestione da correggere', d: 'In giallo quelle incerte: controllale.' },
   { g: 'TASCA', t: 'Spese della carta Tasca registrate sulla BCC', d: 'Passano sul conto Carta Tasca: il saldo BCC torna uguale all\'estratto.' },
@@ -365,7 +393,10 @@ function esLog(msg, tipo) { if (typeof log === 'function') log('[sistemazione] '
 function esCaricaTutto(cb) {
   if (!window._db) { alert('Firestore non pronto: attendi il login.'); return; }
   var col = window._db.collection('basket052441');
-  Promise.all([col.doc('economiaConfig').get(), col.doc('economiaConti').get(), col.doc('economia').collection('movimenti').get(), col.doc('economiaSistemazioni').get()]).then(function (r) {
+  Promise.all([col.doc('economiaConfig').get(), col.doc('economiaConti').get(), col.doc('economia').collection('movimenti').get(), col.doc('economiaSistemazioni').get(), col.doc('economiaEstrattoTasca').get()]).then(function (r) {
+    if (!(ES.estratto && ES.estratto.length) && r[4].exists && r[4].data().v) {
+      try { ES.estratto = JSON.parse(r[4].data().v); var inf = document.getElementById('es-estratto-info'); if (inf) inf.textContent = 'Estratto Tasca già salvato: ' + ES.estratto.length + ' righe'; } catch (e) { esLog('estratto salvato illeggibile: ' + e.message, 'err'); }
+    }
     var cfg = (r[0].exists && r[0].data().v) ? JSON.parse(r[0].data().v) : { categorie: [], sottocategorie: [], centriCosto: [] };
     var conti = (r[1].exists && r[1].data().v) ? JSON.parse(r[1].data().v) : [];
     var mov = []; r[2].forEach(function (d) { var m = d.data(); if (!m.id) m.id = d.id; m.annoEsercizio = parseInt(m.annoEsercizio, 10) || parseInt(String(m.dataDocumento || '').slice(0, 4), 10); mov.push(m); });
@@ -409,6 +440,9 @@ function esCaricaEstratto(input) {
     ES.estratto = righe;
     document.getElementById('es-estratto-info').textContent = righe.length ? righe.length + ' righe caricate (' + righe[righe.length - 1].data + ' → ' + righe[0].data + ')' : 'Nessuna riga leggibile nel file';
     esLog('estratto Tasca: ' + righe.length + ' righe', righe.length ? 'ok' : 'err');
+    if (righe.length && window._db) window._db.collection('basket052441').doc('economiaEstrattoTasca').set({ v: JSON.stringify(righe) })
+      .then(function () { esLog('estratto Tasca salvato (resta per le prossime analisi)', 'ok'); })
+      .catch(function (e) { esLog('errore salvataggio estratto: ' + e.message, 'err'); });
   };
   rd.readAsText(f, 'utf-8');
 }
@@ -424,7 +458,7 @@ function esRender() {
   if (cfgR.length) h += '<details class="es-g"><summary><b>Piano dei conti</b> — ' + cfgR.length + ' modifiche (sempre applicate)</summary><ul class="es-ul">' + cfgR.map(function (x) { return '<li>' + esEsc(x) + '</li>'; }).join('') + '</ul></details>';
   ES_GRUPPI.forEach(function (G) {
     var lista = c.proposte.filter(function (p) { return p.gruppo === G.g; }); if (!lista.length) return;
-    var aperto = ['DOPPIONI', 'ESTERNI', 'SENZA_GESTIONE'].indexOf(G.g) >= 0;
+    var aperto = ['DOPPIONI', 'ESTERNI', 'CASSA', 'SENZA_GESTIONE'].indexOf(G.g) >= 0;
     var tot = lista.reduce(function (s, p) { return s + (Number(p.mov.importo) || 0); }, 0);
     h += '<details class="es-g"' + (aperto ? ' open' : '') + '><summary><b>' + G.t + '</b> — ' + lista.length + ' (' + esEuro(tot) + ')</summary><p class="es-p">' + G.d + '</p>';
     if (!lista[0].opzioni) h += '<p><button type="button" onclick="esTutti(\'' + G.g + '\',true)">Seleziona tutti</button> <button type="button" onclick="esTutti(\'' + G.g + '\',false)">Nessuno</button></p>';
