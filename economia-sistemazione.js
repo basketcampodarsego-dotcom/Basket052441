@@ -433,7 +433,7 @@ function esRender() {
       var m = p.mov, s = ES.scelte[p.id], ctl;
       if (p.opzioni) ctl = '<select onchange="ES.scelte[\'' + p.id + '\']=this.value||false">' + (p.sceltaDefault ? '' : '<option value="">— scegli —</option>') + p.opzioni.map(function (o) { return '<option value="' + o + '"' + (s === o ? ' selected' : '') + '>' + ES_OPZ[o] + '</option>'; }).join('') + '</select>';
       else ctl = '<input type="checkbox" data-g="' + G.g + '" data-p="' + p.id + '"' + (s ? ' checked' : '') + ' onchange="ES.scelte[\'' + p.id + '\']=this.checked">';
-      h += '<tr class="' + (p.certezza === 'bassa' ? 'es-inc' : '') + '"><td class="es-c">' + ctl + '</td><td><div><b>' + esEsc(m.data) + '</b> · ' + (m.tipo === 'ENTRATA' ? '+' : '−') + esEuro(m.importo) + ' · <span class="es-n">' + esEsc(m.numero) + '</span></div>' +
+      h += '<tr class="' + (p.certezza === 'bassa' ? 'es-inc' : '') + '"><td class="' + (p.opzioni ? 'es-cs' : 'es-c') + '">' + ctl + '</td><td><div><b>' + esEsc(m.data) + '</b> · ' + (m.tipo === 'ENTRATA' ? '+' : '−') + esEuro(m.importo) + ' · <span class="es-n">' + esEsc(m.numero) + '</span></div>' +
         '<div class="es-nota">' + esEsc(m.note).slice(0, 160) + '</div><div class="es-x">' + esEsc(p.testo) + '</div>' +
         (p.coppia ? '<div class="es-nota">↔ ' + esEsc(p.coppia.mov.data) + ' ' + esEsc(p.coppia.mov.numero) + ' · ' + esEsc(p.coppia.mov.note).slice(0, 120) + '</div>' : '') + '</td></tr>';
     });

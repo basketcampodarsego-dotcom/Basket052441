@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-correzioni.js — ASD Basket Campodarsego
-// VERSIONE: v0.1 · 01/12/2026 03:30 · BK
+// VERSIONE: v0.2 · 01/12/2026 03:20 · BK
+// v0.2: elenco a schede una sotto l'altra (leggibile da telefono): data/importo, descrizione banca, scopo, categoria, gestione.
 // CORREGGI MOVIMENTI (admin › Economia › ✏️ Correggi movimenti) — richiesta Alberto 30/11 e 01/12/2026:
 // la descrizione della banca/carta ("AMAZON* DU81T6Z15") non dice a cosa e' servita la spesa.
 //   - SCOPO: testo di Alberto (campo descrizioneUtente), la descrizione della banca resta intatta in note.
@@ -85,22 +86,25 @@ function ecRender() {
   var nMod = Object.keys(EC.mod).length, nSel = Object.keys(EC.sel).filter(function (k) { return EC.sel[k]; }).length;
   document.getElementById('ec-stato').textContent = EC.vista.length + ' movimenti · ' + nSel + ' selezionati · ' + nMod + ' modifiche da salvare';
   document.getElementById('ec-btn-salva').disabled = !nMod;
-  h += '<table class="es-t ec-t"><thead><tr><th class="es-c"><input type="checkbox" onchange="ecSelTutti(this.checked)"></th><th>Data · importo · conto</th><th>Descrizione banca / scopo</th><th>Categoria · gestione</th></tr></thead><tbody>';
+  h += '<div class="ec-tutti"><label><input type="checkbox" onchange="ecSelTutti(this.checked)"> seleziona tutti quelli in elenco</label></div>';
   EC.vista.forEach(function (m0) {
     var m = ecCorrente(m0), id = m0.id, mod = !!EC.mod[id];
     tot += (m.tipoMovimento === 'ENTRATA' ? 1 : -1) * (Number(m.importoEur) || 0);
-    var oc = '<option value="">— nessuna —</option>';
+    var oc = '<option value="">— categoria: nessuna —</option>';
     var cats = ecCategorie(m.tipoMovimento);
     if (m.categoriaCodice && !cats.some(function (c) { return c.codice === m.categoriaCodice; })) oc += '<option value="' + esEsc(m.categoriaCodice) + '" selected>' + esEsc(ecDescrCat(m.categoriaCodice)) + '</option>';
     cats.forEach(function (c) { oc += '<option value="' + esEsc(c.codice) + '"' + (c.codice === m.categoriaCodice ? ' selected' : '') + '>' + esEsc(c.descrizione) + '</option>'; });
-    var og = '<option value="">— nessuna —</option>';
+    var og = '<option value="">— gestione: nessuna —</option>';
     ecCentri().forEach(function (c) { og += '<option value="' + esEsc(c.codice) + '"' + (c.codice === m.centroCostoCodice ? ' selected' : '') + '>' + esEsc(c.descrizione) + '</option>'; });
-    h += '<tr class="' + (mod ? 'ec-mod' : '') + '"><td class="es-c"><input type="checkbox"' + (EC.sel[id] ? ' checked' : '') + ' onchange="EC.sel[\'' + id + '\']=this.checked;ecRender()"></td>' +
-      '<td style="white-space:nowrap"><b>' + esEsc((m.dataDocumento || '').split('-').reverse().join('/')) + '</b><br>' + (m.tipoMovimento === 'ENTRATA' ? '+' : '−') + esEuro(m.importoEur) + '<br><span class="es-n">' + esEsc(ecNomeConto(m.contoFinanziarioId)) + (m.anticipatoDa ? ' · da rimborsare' : '') + '</span><br><span class="es-n">' + esEsc(m.numeroMovimento || '') + '</span></td>' +
-      '<td><div class="es-nota">' + esEsc(m.note || '') + '</div><input type="text" class="ec-scopo" placeholder="Scopo: a cosa è servita (es. Tapo T110 sensori porta)" value="' + esEsc(m.descrizioneUtente || '') + '" onchange="ecScopo(\'' + id + '\',this.value)"></td>' +
-      '<td><select onchange="ecCampo(\'' + id + '\',\'categoriaCodice\',this.value,true)">' + oc + '</select><br><select onchange="ecCampo(\'' + id + '\',\'centroCostoCodice\',this.value)">' + og + '</select></td></tr>';
+    h += '<div class="ec-card' + (mod ? ' ec-mod' : '') + '">' +
+      '<div class="ec-riga1"><input type="checkbox"' + (EC.sel[id] ? ' checked' : '') + ' onchange="EC.sel[\'' + id + '\']=this.checked;ecRender()"> ' +
+      '<b>' + esEsc((m.dataDocumento || '').split('-').reverse().join('/')) + '</b> · <b>' + (m.tipoMovimento === 'ENTRATA' ? '+' : '−') + esEuro(m.importoEur) + '</b> · <span class="es-n">' + esEsc(ecNomeConto(m.contoFinanziarioId)) + (m.anticipatoDa ? ' · da rimborsare' : '') + ' · ' + esEsc(m.numeroMovimento || '') + '</span></div>' +
+      '<div class="es-nota ec-banca">' + esEsc(m.note || '') + '</div>' +
+      '<input type="text" class="ec-scopo" placeholder="Scopo: a cosa è servita (es. Tapo T110 sensori porta)" value="' + esEsc(m.descrizioneUtente || '') + '" onchange="ecScopo(\'' + id + '\',this.value)">' +
+      '<select class="ec-sel" onchange="ecCampo(\'' + id + '\',\'categoriaCodice\',this.value,true)">' + oc + '</select>' +
+      '<select class="ec-sel" onchange="ecCampo(\'' + id + '\',\'centroCostoCodice\',this.value)">' + og + '</select></div>';
   });
-  h += '</tbody></table><p class="es-p">Saldo dei movimenti in elenco: <b>' + esEuro(tot) + '</b></p>';
+  h += '<p class="es-p">Saldo dei movimenti in elenco: <b>' + esEuro(tot) + '</b></p>';
   document.getElementById('ec-out').innerHTML = h;
 }
 
