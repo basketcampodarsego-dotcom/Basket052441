@@ -701,7 +701,7 @@ document.addEventListener('DOMContentLoaded', function(){ setTimeout(_navTabsFad
       <div><label class="es-n">Tipo</label><br><select id="ec-f-tipo" onchange="ecFiltra()"><option value="">Tutti</option><option value="USCITA">Uscite</option><option value="ENTRATA">Entrate</option></select></div>
       <div><label class="es-n">Dal</label><br><input type="date" id="ec-f-da" onchange="ecFiltra()"></div>
       <div><label class="es-n">Al</label><br><input type="date" id="ec-f-a" onchange="ecFiltra()"></div>
-      <label style="font-size:13px"><input type="checkbox" id="ec-f-desc" onchange="ecFiltra()"> solo da banca/carta senza scopo</label>
+      <label style="font-size:13px"><input type="checkbox" id="ec-f-desc" onchange="ecFiltra()" checked> <b>solo spese da sistemare</b> (poco chiare, senza scopo)</label>
       <button type="button" onclick="ecCarica()">🔄 Carica</button>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">

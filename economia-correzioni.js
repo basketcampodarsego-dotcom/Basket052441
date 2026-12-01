@@ -57,6 +57,19 @@ function ecPopolaFiltri() {
   document.getElementById('ec-m-cen').innerHTML = mg;
 }
 
+// Spesa poco chiara: uscita senza scopo, riga di carta di un negozio generico (Amazon, Eurobrico, Prix...)
+// oppure categoria generica (manutenzione, altro, nessuna). Carburante, CSI, FIP, bollo, commissioni sono gia' chiari.
+function ecDaSistemare(m) {
+  if (m.tipoMovimento !== 'USCITA' || m.descrizioneUtente) return false;
+  var n = String(m.note || '').trim();
+  if (/^(GEROTTO|DISTRIBUTORE|AGIP|ZENA|VEGA|SG CARBURANTI|Q8|ENI|IP |TAMOIL|IMPOSTA DI BOLLO|WWW\.CSI|FEDERAZIONE|SPECIAL OLYMPICS|WORLDPAY PAGOPA)/i.test(n)) return false;
+  if (/^(Commissioni|Imposte e tasse|Imposta di bollo|Interessi|Bonifico a vs favore)/i.test(n)) return false;
+  var st = erMappaCategoria(m.categoriaCodice, ecDescrCat(m.categoriaCodice), m.tipoMovimento);
+  if (st && st.natura) return false;
+  if (!m.categoriaCodice || !st) return true;
+  if (!erRigaCarta(m)) return false; // descrizione scritta a mano o bonifico con causale: gia' leggibile
+  return /^(MANUT|ALTRO|PUL)$/.test(st.codice) || /AMAZON|EUROBRICO|PRIX|VERY|DECATHLON|LEROY|BRICO|IKEA|ELECO|MEDIAWORLD|UNIEURO|S\.GIORGIO/i.test(n);
+}
 function ecVal(id) { var e = document.getElementById(id); return e ? e.value : ''; }
 function ecCorrente(m) { return EC.mod[m.id] ? EC.mod[m.id].nuovo : m; }
 
@@ -74,7 +87,7 @@ function ecFiltra() {
     if (cen === '__NO') { if (m.centroCostoCodice) return false; } else if (cen && m.centroCostoCodice !== cen) return false;
     if (cat === '__GEN') { var st = erMappaCategoria(m.categoriaCodice, ecDescrCat(m.categoriaCodice), m.tipoMovimento); if (m.categoriaCodice && st && !/^(MANUT|ALTRO)$/.test(st.codice)) return false; }
     else if (cat && m.categoriaCodice !== cat) return false;
-    if (soloDesc && (m.descrizioneUtente || !erDaImport(m))) return false;
+    if (soloDesc && !ecDaSistemare(m)) return false;
     if (txt && erNorm([m.numeroMovimento, m.note, m.descrizioneUtente, ecDescrCat(m.categoriaCodice), String(m.importoEur)].join(' ')).indexOf(txt) < 0) return false;
     return true;
   }).sort(function (x, y) { return (x.dataDocumento || '') < (y.dataDocumento || '') ? 1 : -1; });
