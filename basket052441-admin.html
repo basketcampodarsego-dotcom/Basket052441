@@ -1,4 +1,5 @@
-<!-- basket052441-admin.html | v9.71 · 26/11/2026 15:30 -->
+<!-- basket052441-admin.html | v9.72 · 01/12/2026 09:00 -->
+<!-- v9.72: Economia: nuove schede "Bilancio per gestione" (economia-bilancio.js: Palestra/Attivita' sportiva/Generale, previsioni, situazione finanziaria, debiti verso chi ha anticipato) , "Sistemazione" (economia-sistemazione.js, con estratto Tasca CSV) e "Correggi movimenti" (economia-correzioni.js: scopo della spesa, categoria proposta, modifica multipla) -->
 <!-- v9.71: nuova sezione "Unisci doppioni atleti"; import CSI: abbinamento anche per nome+nascita, fix dirigenti (basket-core v1.8) -->
 <!-- v9.70: elenchi atleti SEMPRE alfabetici cognome+nome dopo il criterio (_cmpAtl, basket-core v1.7) -->
 <!-- v9.69: ricevute detraibili: CF e nome di chi paga SOLO dal tutore (mai quelli dell'atleta); se mancano restano vuoti + avviso -->
@@ -149,7 +150,11 @@
 <script src="basket-core.js?v=1.8"></script>
   <script src="economia-core-DRAFT.js"></script>
   <script src="economia-admin-ui.js"></script>
-  <script src="economia-report-ui.js"></script>
+  <script src="economia-report-ui.js?v=1.4"></script>
+  <script src="economia-regole.js?v=0.2"></script>
+  <script src="economia-sistemazione.js?v=0.3"></script>
+  <script src="economia-bilancio.js?v=0.2"></script>
+  <script src="economia-correzioni.js?v=0.1"></script>
   <script src="verbali-core.js"></script>
   <script src="verbali-admin-ui.js"></script>
   <script src="verbali-content-ui.js"></script>
@@ -163,7 +168,7 @@
   <div style="text-align:center;margin-bottom:20px;">
     <div style="font-size:28px;font-weight:bold;color:#c8a84b">&#9881;&#65039; Admin DB</div>
     <div style="font-size:13px;color:#6a8a9a;margin-top:4px">Basket052441 &mdash; Accesso riservato</div>
-    <div style="font-size:10px;color:#3a5070;margin-top:4px">Build v9.71 · 26/11/2026 15:30 <button onclick="_diagToggle()" style="background:none;border:none;color:#3a5070;cursor:pointer;font-size:12px;padding:2px 6px;min-height:44px;min-width:44px">🔧</button></div>
+    <div style="font-size:10px;color:#3a5070;margin-top:4px">Build v9.72 · 01/12/2026 09:00 <button onclick="_diagToggle()" style="background:none;border:none;color:#3a5070;cursor:pointer;font-size:12px;padding:2px 6px;min-height:44px;min-width:44px">🔧</button></div>
   </div>
   <div class="card">
     <label>Email</label>
@@ -182,7 +187,7 @@
 <div class="topbar">
   <div>
     <div class="topbar-title">⚙️ Admin · Basket 052441</div>
-    <div class="topbar-sub">Build v9.71 · 26/11/2026 15:30</div>
+    <div class="topbar-sub">Build v9.72 · 01/12/2026 09:00</div>
   </div>
   <div class="topbar-right">
     <span id="status-dot"></span>
@@ -653,10 +658,67 @@ document.addEventListener('DOMContentLoaded', function(){ setTimeout(_navTabsFad
     <button type="button" onclick="ecoMostraSezione('centriCosto')" id="eco-tab-btn-centriCosto">Centri di costo</button>
     <button type="button" onclick="ecoMostraSezione('bilancio')" id="eco-tab-btn-bilancio">Bilancio</button>
     <button type="button" onclick="ecoMostraSezione('movimenti')" id="eco-tab-btn-movimenti">Movimenti</button>
+    <button type="button" onclick="ecoMostraSezione('gestioni')" id="eco-tab-btn-gestioni">📊 Bilancio per gestione</button>
+    <button type="button" onclick="ecoMostraSezione('sistema')" id="eco-tab-btn-sistema">🧹 Sistemazione</button>
+    <button type="button" onclick="ecoMostraSezione('correggi')" id="eco-tab-btn-correggi">✏️ Correggi movimenti</button>
   </div>
 
   <div id="eco-seed-bar" style="margin-bottom:10px;"></div>
   <div id="eco-tab-content"></div>
+
+  <style>
+    .es-p{font-size:14px;color:#c8d8e8;margin:6px 0}.es-g{background:#0b1726;border-radius:6px;padding:8px 10px;margin:8px 0;font-size:14px}
+    .es-g summary{cursor:pointer;font-size:15px;padding:4px 0}.es-t{width:100%;border-collapse:collapse}.es-t td{border-top:1px solid #1d3048;padding:6px 4px;vertical-align:top;font-size:14px}
+    .es-c{width:34px}.es-c input{width:22px;height:22px}.es-t select{font-size:14px;max-width:240px}.es-nota{color:#8fa6bd;font-size:13px}.es-x{color:#e8d48b;font-size:13.5px}
+    .es-n{color:#8fa6bd;font-size:12px}.es-inc{background:#2a2410}.es-ul{margin:4px 0;padding-left:20px;font-size:14px}.es-btn{font-size:15px;padding:8px 14px}
+    .eb h3{font-size:18px;margin:6px 0}.eb h4{font-size:16px;margin:14px 0 6px;border-bottom:1px solid #2a4060}.eb-t{width:100%;border-collapse:collapse;font-size:14px}
+    .eb-t th,.eb-t td{padding:5px 6px;border-bottom:1px solid #1d3048;text-align:left}.eb-t th{font-size:13px;color:#8fa6bd}.eb-t .v{text-align:right;white-space:nowrap}
+    .eb-sez td{font-weight:bold;color:#c8a84b}.eb-tot td{font-weight:bold;border-top:1.5px solid #4a6080}.eb-ris td{font-weight:bold;font-size:15px;color:#22a85a}.eb-ris.neg td{color:#e05565}
+    .eb-n,.eb-prec{color:#8fa6bd;font-size:12.5px}.eb-in{width:110px;text-align:right;font-size:14px}
+    .ec-t th{font-size:13px;color:#8fa6bd;text-align:left}.ec-scopo{width:100%;font-size:14px;margin-top:4px;box-sizing:border-box}.ec-t select{font-size:13.5px;max-width:230px;margin:2px 0}.ec-mod{background:#10261a}
+  </style>
+  <div id="eco-gestioni-wrap" style="display:none;">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:14px;">
+      <label for="eb-anno">Esercizio:</label><select id="eb-anno"></select>
+      <label for="eb-al">consuntivo al</label><input type="date" id="eb-al">
+      <label><input type="checkbox" id="eb-prev" checked> con previsioni</label>
+      <button type="button" onclick="ebGenera()">📊 Calcola</button>
+      <button type="button" onclick="ebStampa()">🖨️ Stampa</button>
+      <button type="button" onclick="ebCSV()">⬇️ CSV</button>
+    </div>
+    <div id="eco-gestioni-out"></div>
+  </div>
+  <div id="eco-correggi-wrap" style="display:none;font-size:14px;">
+    <p class="es-p">Scrivi lo <b>scopo</b> della spesa (la descrizione della banca resta): l'app propone categoria e gestione. Puoi correggere uno per uno o selezionarne tanti e cambiarli insieme.</p>
+    <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;">
+      <div><label class="es-n">Esercizio</label><br><select id="ec-anno" onchange="ecFiltra()"></select></div>
+      <div><label class="es-n">Cerca</label><br><input type="text" id="ec-f-testo" placeholder="amazon, tapo, 39.99…" oninput="ecFiltra()" style="width:160px"></div>
+      <div><label class="es-n">Categoria</label><br><select id="ec-f-cat" onchange="ecFiltra()"></select></div>
+      <div><label class="es-n">Gestione</label><br><select id="ec-f-cen" onchange="ecFiltra()"></select></div>
+      <div><label class="es-n">Conto</label><br><select id="ec-f-conto" onchange="ecFiltra()"></select></div>
+      <div><label class="es-n">Tipo</label><br><select id="ec-f-tipo" onchange="ecFiltra()"><option value="">Tutti</option><option value="USCITA">Uscite</option><option value="ENTRATA">Entrate</option></select></div>
+      <div><label class="es-n">Dal</label><br><input type="date" id="ec-f-da" onchange="ecFiltra()"></div>
+      <div><label class="es-n">Al</label><br><input type="date" id="ec-f-a" onchange="ecFiltra()"></div>
+      <label style="font-size:13px"><input type="checkbox" id="ec-f-desc" onchange="ecFiltra()"> solo da banca/carta senza scopo</label>
+      <button type="button" onclick="ecCarica()">🔄 Carica</button>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+      <span class="es-n">Ai selezionati:</span><select id="ec-m-cat"></select><select id="ec-m-cen"></select>
+      <button type="button" onclick="ecApplicaMultipla()">Applica</button>
+      <button type="button" class="es-btn" id="ec-btn-salva" onclick="ecSalva()" disabled>💾 Salva modifiche</button>
+      <span id="ec-stato" class="es-n"></span>
+    </div>
+    <div id="ec-out"></div>
+  </div>
+  <div id="eco-sistema-wrap" style="display:none;">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:14px;">
+      <label for="es-anno">Esercizio:</label><select id="es-anno"></select>
+      <label style="font-size:13px">Estratto Tasca (CSV, facoltativo): <input type="file" accept=".csv,.txt" onchange="esCaricaEstratto(this)"></label>
+      <span id="es-estratto-info" style="font-size:12.5px;color:#8fa6bd"></span>
+      <button type="button" onclick="esAnalizza()">🔍 Analizza</button>
+    </div>
+    <div id="eco-sistema-out"></div>
+  </div>
 
   <div id="eco-bilancio-wrap" style="display:none;">
     <p style="color:#666;font-size:.9em;">
@@ -774,7 +836,7 @@ function _cacheInit(){
   _CACHE.stagioni=Array.from(annate).sort().reverse();
 }
 
-var BUILD_VERSION = "v9.71 · 26/11/2026 15:30";
+var BUILD_VERSION = "v9.72 · 01/12/2026 09:00";
 var BUILD_DATE = "21/03/2026";
 var _fbApp=null,_db=null,_fbReady=false,_saveTimer=null;
 var _FB_SEZIONI = ["atleti","pagamenti","allenamenti","presenze","ricevute","listar"];

@@ -1,6 +1,9 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-report-ui.js — ASD Basket Campodarsego
-// VERSIONE: v1.3 · 02/09/2026 · BK
+// VERSIONE: v1.4 · 01/12/2026 08:00 · BK
+// v1.4: ecoMostraSezione gestisce anche le schede "Bilancio per gestione" (economia-bilancio.js)
+//   e "Sistemazione" (economia-sistemazione.js) e "Correggi movimenti" (economia-correzioni.js);
+//   il registro mostra e cerca anche lo scopo (descrizioneUtente).
 // v1.3: aggiunta sezione "Liquidità conti" al Bilancio (ecoRepCalcolaLiquidita
 //   + blockLiquidita in ecoRepBuildHtml) — richiesta Alberto: "un bilancio
 //   che si rispetti ti dice quanti soldi hai all'inizio, quanto sono
@@ -35,7 +38,15 @@ var ecoRepAnno = new Date().getFullYear();
 function ecoMostraSezione(sezione) {
   var isBilancio = (sezione === 'bilancio');
   var isMovimenti = (sezione === 'movimenti');
-  var isReport = isBilancio || isMovimenti;
+  var isGestioni = (sezione === 'gestioni');
+  var isSistema = (sezione === 'sistema');
+  var isCorreggi = (sezione === 'correggi');
+  var isReport = isBilancio || isMovimenti || isGestioni || isSistema || isCorreggi;
+  var elC = document.getElementById('eco-correggi-wrap');
+  if (elC) elC.style.display = isCorreggi ? '' : 'none';
+  var elG = document.getElementById('eco-gestioni-wrap'), elS = document.getElementById('eco-sistema-wrap');
+  if (elG) elG.style.display = isGestioni ? '' : 'none';
+  if (elS) elS.style.display = isSistema ? '' : 'none';
   var elTabContent = document.getElementById('eco-tab-content');
   var elSeedBar = document.getElementById('eco-seed-bar');
   var elBilancioWrap = document.getElementById('eco-bilancio-wrap');
@@ -44,11 +55,17 @@ function ecoMostraSezione(sezione) {
   if (elSeedBar) elSeedBar.style.display = isReport ? 'none' : '';
   if (elBilancioWrap) elBilancioWrap.style.display = isBilancio ? '' : 'none';
   if (elMovimentiWrap) elMovimentiWrap.style.display = isMovimenti ? '' : 'none';
-  ['categorie', 'sottocategorie', 'centriCosto', 'bilancio', 'movimenti'].forEach(function (t) {
+  ['categorie', 'sottocategorie', 'centriCosto', 'bilancio', 'movimenti', 'gestioni', 'sistema', 'correggi'].forEach(function (t) {
     var btn = document.getElementById('eco-tab-btn-' + t);
     if (btn) btn.style.fontWeight = (t === sezione) ? 'bold' : 'normal';
   });
-  if (isBilancio) {
+  if (isGestioni) {
+    if (typeof ebUIInit === 'function') ebUIInit();
+  } else if (isSistema) {
+    if (typeof esUIInit === 'function') esUIInit();
+  } else if (isCorreggi) {
+    if (typeof ecUIInit === 'function') ecUIInit();
+  } else if (isBilancio) {
     ecoRepPopolaAnni();
   } else if (isMovimenti) {
     ecoMovPopolaAnni();
@@ -758,7 +775,7 @@ function ecoMovApplicaFiltri() {
   }
   if (testoF) {
     attuali = attuali.filter(function (m) {
-      return (m.note || '').toLowerCase().indexOf(testoF) > -1 ||
+      return ((m.descrizioneUtente || '') + ' ' + (m.note || '')).toLowerCase().indexOf(testoF) > -1 ||
         (m.numeroDocumento || '').toLowerCase().indexOf(testoF) > -1;
     });
     traccia.push({ passo: 'Testo contiene "' + testoF + '"', rimasti: attuali.length });
@@ -916,7 +933,7 @@ function ecoMovBuildHtml(risultati) {
     var statoLabel = ECO_MOV_STATO_LABEL[m.stato] || m.stato || '';
     html += '<tr>' +
       '<td>' + ecoRepEsc(dataRif) + '</td>' +
-      '<td class="desc">' + ecoRepEsc(m.note || m.numeroDocumento || '') + '</td>' +
+      '<td class="desc">' + ecoRepEsc((m.descrizioneUtente ? m.descrizioneUtente + ' — ' : '') + (m.note || m.numeroDocumento || '')) + '</td>' +
       '<td>' + ecoRepEsc(ecoRepNomeCategoria(ecoMovConfigCache, m.categoriaCodice)) + '</td>' +
       '<td>' + ecoRepEsc(m.sottocategoriaCodice ? ecoRepNomeSottocategoria(ecoMovConfigCache, m.sottocategoriaCodice) : '—') + '</td>' +
       '<td>' + ecoRepEsc(ecoRepNomeCentroCosto(ecoMovConfigCache, m.centroCostoCodice)) + '</td>' +

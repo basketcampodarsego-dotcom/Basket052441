@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // FILE: spese-rapide.js — ASD Basket Campodarsego
-// VERSIONE: v0.24 · 27/11/2026 21:45 · BK
+// VERSIONE: v0.25 · 01/12/2026 08:30 · BK
+// v0.25: spese con la carta Tasca registrate sul conto Carta Tasca (tipo CARTA), non piu' sul conto BCC.
 // v0.24: solo allineamento versione (dittafono-gestionale v0.13).
 // v0.23: etichette mezzi: "Mia carta" -> "PostePay presidente", "Miei contanti" -> "Contanti presidente" (Alberto 27/11/2026).
 // v0.22: solo allineamento versione (dittafono v0.13).
@@ -75,8 +76,8 @@
 // Dipende da: economia-core-DRAFT.js, spese-rapide-voce.js, Firebase compat.
 // ════════════════════════════════════════════════════════
 
-var SR_BUILD = 'v0.24 · 27/11/2026 21:45';
-var SR_CONTO_PER_CARTA = 'BANCA';
+var SR_BUILD = 'v0.25 · 01/12/2026 08:30';
+var SR_CONTO_PER_CARTA = 'CARTA'; // v0.25: conto Carta Tasca (se manca, ripiega sul conto BANCA)
 var SR_CODICE_CENTRO = { PALESTRA: 'PALESTRA', SPORT: 'SPORT' }; // codici usati dai movimenti storici importati
 var SR_MEZZI = {
   BONIFICO: { label: '🏦 Bonifico', breve: 'Bonifico' },
@@ -734,7 +735,7 @@ function srCostruisciMovimento(s, anticipoComeCassa) {
     case 'BONIFICO':
       m.contoFinanziarioId = banca && banca.id; m.metodoPagamento = 'bonifico'; m.daRiconciliare = true; m.riconciliaSu = 'BANCA'; break;
     case 'CARTA_TASCA':
-      m.contoFinanziarioId = (srConto(SR_CONTO_PER_CARTA) || {}).id || null; m.metodoPagamento = 'carta'; m.daRiconciliare = true; m.riconciliaSu = 'CARTA'; break;
+      m.contoFinanziarioId = (srConto(SR_CONTO_PER_CARTA) || srConto('BANCA') || {}).id || null; m.metodoPagamento = 'carta'; m.daRiconciliare = true; m.riconciliaSu = 'CARTA'; break;
     case 'CONTANTI_CASSA':
       m.contoFinanziarioId = cassa && cassa.id; m.metodoPagamento = 'contanti'; break;
     case 'CARTA_PERSONALE':

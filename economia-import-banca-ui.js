@@ -1,6 +1,8 @@
 // ────────────────────────────────────────────────────────────
 // FILE: economia-import-banca-ui.js — ASD Basket Campodarsego
-// VERSIONE: v1.2 · 27/11/2026 00:45 · BK
+// VERSIONE: v1.3 · 01/12/2026 08:30 · BK
+// v1.3: righe dell'estratto CARTA sul conto Carta Tasca (prima sul conto BCC); gestione (centro) proposta
+//   dalle regole comuni (economia-regole.js) invece di lasciarla vuota.
 // v1.2: movimenti creati dall'estratto CARTA Tasca con metodoPagamento 'carta' e mezzoPagamento CARTA_TASCA
 //   (prima 'bonifico' anche per la carta); dal conto banca mezzoPagamento BONIFICO. Serve alla colonna Mezzo dell'estratto.
 // v1.1: filtro "Solo da decidere" (possibili duplicati, da verificare, senza
@@ -512,6 +514,18 @@ function ecoImportOnCategoria(i, valore) {
   var cb = document.getElementById('eco-imp-sel-' + i);
   if (cb) cb.checked = !!e.selezionato;
 }
+// v1.3: gestione proposta dalle regole comuni (economia-regole.js) in base a categoria e descrizione
+function ecoImportCentro(e, tipoMovimento) {
+  if (typeof erMappaCategoria !== 'function') return null;
+  var cfg = (typeof ecoConfigCache !== 'undefined' && ecoConfigCache) || {};
+  var cat = (cfg.categorie || []).find(function (c) { return c.codice === e.categoriaCodice; });
+  var std = erAffinaCategoria({ note: e.descrizione, tipoMovimento: tipoMovimento }, erMappaCategoria(e.categoriaCodice, cat ? cat.descrizione : '', tipoMovimento));
+  if (!std || std.natura) return null;
+  var c = erCentroProposto({ note: e.descrizione }, std, null);
+  if (!c) return null;
+  var esiste = (cfg.centriCosto || []).find(function (x) { return x.codice === c && x.attivo !== false; });
+  return esiste ? c : null;
+}
 // v1.0: dettaglio della spesa gia' registrata a cui la riga verra' abbinata
 function ecoImportHtmlAbbinamento(e, i) {
   var movs = (e.riconcilia || []).map(function (id) { return (ecoMovimenti || []).find(function (m) { return m.id === id; }); }).filter(Boolean);
@@ -580,7 +594,9 @@ function ecoImportConferma() {
     if (!righeEconomia.length && !righePagamento.length && !righeAbbina.length) { ecoImportRenderTabella(); return; }
   }
 
-  var contoDefault = (ecoConti || []).find(function (c) { return c.tipo === 'BANCA'; });
+  var contoDefault = (ecoConti || []).find(function (c) { return c.tipo === 'BANCA' && c.attivo !== false; }) || (ecoConti || []).find(function (c) { return c.tipo === 'BANCA'; });
+  // v1.3: le righe dell'estratto della carta vanno sul conto Carta Tasca (tipo CARTA)
+  var contoCarta = (ecoConti || []).find(function (c) { return c.tipo === 'CARTA' && c.attivo !== false; }) || null;
   if (righeEconomia.length && !contoDefault) {
     var msg = 'ecoImportConferma: nessun conto di tipo BANCA configurato in Economia \u2014 crealo prima (tab Conti).';
     console.error(msg);
@@ -594,8 +610,8 @@ function ecoImportConferma() {
     var annoEsercizio = parseInt(ecoImportISOData(e.dataContabile).substring(0, 4), 10) || ecoAnnoCorrente;
     var m = {
       id: ecoNewId('MOV'), tipoMovimento: tipoMovimento, importoEur: Math.abs(e.importo),
-      categoriaCodice: e.categoriaCodice, sottocategoriaCodice: null, centroCostoCodice: null,
-      contoFinanziarioId: contoDefault.id, dataDocumento: ecoImportISOData(e.dataContabile),
+      categoriaCodice: e.categoriaCodice, sottocategoriaCodice: null, centroCostoCodice: ecoImportCentro(e, tipoMovimento),
+      contoFinanziarioId: (e.fonte === 'CARTA' && contoCarta) ? contoCarta.id : contoDefault.id, dataDocumento: ecoImportISOData(e.dataContabile),
       dataScadenza: null, annoEsercizio: annoEsercizio, numeroDocumento: null,
       note: e.descrizione.substring(0, 300), stato: 'PAGATO', dataPagamento: ecoImportISOData(e.dataValuta),
       metodoPagamento: e.fonte === 'CARTA' ? 'carta' : 'bonifico', mezzoPagamento: e.fonte === 'CARTA' ? 'CARTA_TASCA' : 'BONIFICO', fonte: e.fonte || 'BANCA', riferimentoBancario: e.riferimento ? e.riferimento.valore : null,

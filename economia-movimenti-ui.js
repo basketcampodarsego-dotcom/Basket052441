@@ -1,6 +1,9 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-movimenti-ui.js — ASD Basket Campodarsego
-// VERSIONE: v1.2 · 23/08/2026 · BK
+// VERSIONE: v1.4 · 01/12/2026 03:30 · BK
+// v1.4: campo Scopo (descrizioneUtente, la descrizione della banca resta in note) che propone la categoria.
+// v1.3: campo "Pagato con" (BCC, Tasca, cassa, pagamento esterno da rimborsare), gestione obbligatoria
+//   e proposta dalla categoria (economia-regole.js).
 // v1.2: ridisegnata tabella Elenco Movimenti (richiesta Alberto 23/08).
 //   Numero+Tipo compattati in un'unica colonna formato ANNO-NNNN-U/E (es.
 //   "2026-0029-U", elaborato da ecoNumeroBreve() SOLO per la vista, il
@@ -239,9 +242,11 @@ function ecoApriModalMovimento(id) {
   document.getElementById('em-annoesercizio').value = m ? m.annoEsercizio : ecoAnnoCorrente;
   document.getElementById('em-numdoc').value = m ? (m.numeroDocumento || '') : '';
   document.getElementById('em-note').value = m ? (m.note || '') : '';
+  document.getElementById('em-scopo').value = m ? (m.descrizioneUtente || '') : '';
   document.getElementById('em-stato').value = m ? m.stato : 'DA_PAGARE';
   document.getElementById('em-datapag').value = m ? (m.dataPagamento || '') : '';
   document.getElementById('em-metodo').value = m ? (m.metodoPagamento || 'Bonifico') : 'Bonifico';
+  document.getElementById('em-mezzo').value = m ? ecoMezzoForm(m) : '';
   document.getElementById('em-errore').textContent = '';
   document.getElementById('em-btn-annulla').style.display = (m && m.stato !== 'ANNULLATO') ? '' : 'none';
   ecoOnCambioStato();
@@ -275,13 +280,54 @@ function ecoCopiaMovimento(id) {
   document.getElementById('em-annoesercizio').value = ecoAnnoCorrente;
   document.getElementById('em-numdoc').value = '';
   document.getElementById('em-note').value = m.note || '';
+  document.getElementById('em-scopo').value = m.descrizioneUtente || '';
   document.getElementById('em-stato').value = m.stato;
   document.getElementById('em-datapag').value = m.stato === 'PAGATO' ? oggi : (m.dataPagamento || '');
   document.getElementById('em-metodo').value = m.metodoPagamento || 'Bonifico';
+  document.getElementById('em-mezzo').value = ecoMezzoForm(m);
   document.getElementById('em-errore').textContent = '';
   document.getElementById('em-btn-annulla').style.display = 'none'; // nuovo movimento, non ancora salvato: nulla da annullare
   ecoOnCambioStato();
   openModal('modal-eco-mov');
+}
+
+// v1.3 (01/12/2026): "Pagato con" — conto BCC, Carta Tasca, cassa ASD o PAGAMENTO ESTERNO
+// (anticipato dal presidente: stato Da pagare + anticipatoDa, finisce nei rimborsi delle spese rapide).
+var ECO_MEZZO_CONTO = { BONIFICO: 'BANCA', CARTA_TASCA: 'CARTA', CONTANTI_CASSA: 'CASSA' };
+var ECO_MEZZO_METODO = { BONIFICO: 'Bonifico', CARTA_TASCA: 'Carta', CONTANTI_CASSA: 'Contanti' };
+function ecoMezzoForm(m) {
+  var v = m.mezzoPagamento || '';
+  if (!v && m.anticipatoDa) v = 'CARTA_PERSONALE';
+  return ['BONIFICO', 'CARTA_TASCA', 'CONTANTI_CASSA', 'CARTA_PERSONALE', 'CONTANTI_PERSONALI'].indexOf(v) >= 0 ? v : '';
+}
+function ecoOnCambioMezzo() {
+  var v = document.getElementById('em-mezzo').value;
+  if (v === 'CARTA_PERSONALE' || v === 'CONTANTI_PERSONALI') { document.getElementById('em-stato').value = 'DA_PAGARE'; document.getElementById('em-conto').value = ''; ecoOnCambioStato(); return; }
+  var tipo = ECO_MEZZO_CONTO[v]; if (!tipo) return;
+  var c = (ecoConti || []).find(function (x) { return x.tipo === tipo && x.attivo !== false; });
+  if (c) document.getElementById('em-conto').value = c.id;
+  document.getElementById('em-metodo').value = ECO_MEZZO_METODO[v];
+}
+// Scopo scritto -> categoria proposta (se non ancora scelta) e gestione
+function ecoPropostaDaScopo() {
+  if (typeof erCategoriaDaTesto !== 'function') return;
+  var selC = document.getElementById('em-categoria'), tipo = document.getElementById('em-tipo').value;
+  var std = erCategoriaDaTesto(document.getElementById('em-scopo').value, tipo);
+  if (std && !selC.value) {
+    var cod = (((ecoConfigCache || {}).categorie) || []).filter(function (c) { return c.attivo !== false; }).find(function (c) { var x = erMappaCategoria(c.codice, c.descrizione, tipo); return x && x.codice === std.codice; });
+    if (cod) selC.value = cod.codice;
+  }
+  ecoPropostaCentro();
+}
+// Gestione proposta dalla categoria (regole comuni economia-regole.js), solo se non gia' scelta
+function ecoPropostaCentro() {
+  var sel = document.getElementById('em-centrocosto');
+  if (!sel || sel.value || typeof erMappaCategoria !== 'function') return;
+  var cod = document.getElementById('em-categoria').value, tipo = document.getElementById('em-tipo').value;
+  var cat = ((ecoConfigCache || {}).categorie || []).find(function (c) { return c.codice === cod; });
+  var std = erAffinaCategoria({ note: document.getElementById('em-note').value, descrizioneUtente: document.getElementById('em-scopo').value, tipoMovimento: tipo }, erMappaCategoria(cod, cat ? cat.descrizione : '', tipo));
+  var c = std && !std.natura ? erCentroProposto({ note: document.getElementById('em-note').value }, std, null) : null;
+  if (c && Array.prototype.some.call(sel.options, function (o) { return o.value === c; })) sel.value = c;
 }
 
 function ecoOnCambioStato() {
@@ -309,9 +355,29 @@ function ecoSalvaMovimento() {
   m.annoEsercizio = parseInt(document.getElementById('em-annoesercizio').value, 10) || ecoAnnoCorrente;
   m.numeroDocumento = document.getElementById('em-numdoc').value || null;
   m.note = document.getElementById('em-note').value || null;
+  m.descrizioneUtente = (document.getElementById('em-scopo').value || '').trim() || null;
   m.stato = document.getElementById('em-stato').value;
   m.dataPagamento = m.stato === 'PAGATO' ? (document.getElementById('em-datapag').value || null) : null;
   m.metodoPagamento = m.stato === 'PAGATO' ? document.getElementById('em-metodo').value : null;
+  var mezzo = document.getElementById('em-mezzo').value;
+  if (mezzo === 'CARTA_PERSONALE' || mezzo === 'CONTANTI_PERSONALI') {
+    if (m.tipoMovimento !== 'USCITA') { document.getElementById('em-errore').textContent = 'Il pagamento esterno vale solo per le uscite'; return; }
+    if (m.stato !== 'ANNULLATO' && !(m.rimborso && m.stato === 'PAGATO')) { m.stato = 'DA_PAGARE'; m.dataPagamento = null; m.metodoPagamento = null; m.contoFinanziarioId = null; }
+    m.anticipatoDa = m.anticipatoDa || 'Alberto'; m.mezzoPagamento = mezzo;
+  } else if (mezzo) {
+    m.mezzoPagamento = mezzo;
+    if (m.anticipatoDa && !m.rimborso) m.anticipatoDa = null;
+  }
+  var catSel = ((ecoConfigCache || {}).categorie || []).find(function (c) { return c.codice === m.categoriaCodice; });
+  var catStd = typeof erMappaCategoria === 'function' ? erMappaCategoria(m.categoriaCodice, catSel ? catSel.descrizione : '', m.tipoMovimento) : null;
+  if (!m.centroCostoCodice && m.stato !== 'ANNULLATO' && !(catStd && catStd.natura) && !(catSel && catSel.natura)) {
+    document.getElementById('em-errore').textContent = 'Scegli la gestione (Palestra, Attività sportiva o Generale)';
+    return;
+  }
+  if (m.tipoMovimento === 'USCITA' && m.stato === 'PAGATO' && !mezzo && !m.mezzoPagamento) {
+    document.getElementById('em-errore').textContent = 'Scegli con cosa è stato pagato';
+    return;
+  }
   if (!m.numeroMovimento) {
     m.numeroMovimento = ecoNextNumeroMovimento(ecoMovimenti.filter(function (x) { return x.annoEsercizio === m.annoEsercizio; }), m.annoEsercizio);
   }
