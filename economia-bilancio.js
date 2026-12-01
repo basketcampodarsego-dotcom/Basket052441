@@ -1,6 +1,8 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-bilancio.js — ASD Basket Campodarsego
-// VERSIONE: v0.5 · 01/12/2026 13:35 · BK
+// VERSIONE: v0.6 · 01/12/2026 14:15 · BK
+// v0.6: colonna "anno precedente" facoltativa (spenta di default): i dati 2025 nell'app sono incompleti rispetto al
+//   bilancio ufficiale 2025 (45.943,09 / 42.923,81).
 // v0.5: la gestione scelta sul movimento ha sempre la precedenza sulle regole (es. polizza RCT spostata sulla Generale).
 // v0.4: previsioni a schede leggibili da telefono (titolo con voce, gestione, importo; pulsante Togli).
 // v0.3: "Proponi" usa la data di oggi anche con il consuntivo al 31/12 (movimenti di dicembre gia' registrati inclusi).
@@ -93,7 +95,7 @@ function ebCalcola(movimenti, cfg, conti, previsioni, opz) {
     var b = blocchi[k], out = { codice: b.codice, descrizione: b.descrizione, ENTRATA: [], USCITA: [], tot: {} };
     ['ENTRATA', 'USCITA'].forEach(function (t) {
       out[t] = Object.keys(b[t]).map(function (c) { var r = b[t][c]; r.totale = r.consuntivo + r.previsto; return r; })
-        .filter(function (r) { return r.consuntivo || r.previsto || r.annoPrec; })
+        .filter(function (r) { return r.consuntivo || r.previsto || (opz.conAnnoPrec && r.annoPrec); })
         .sort(function (x, y) { return (y.totale || y.annoPrec) - (x.totale || x.annoPrec); });
       out.tot[t] = out[t].reduce(function (s, r) { return { consuntivo: s.consuntivo + r.consuntivo, previsto: s.previsto + r.previsto, totale: s.totale + r.totale, annoPrec: s.annoPrec + r.annoPrec }; }, { consuntivo: 0, previsto: 0, totale: 0, annoPrec: 0 });
     });
@@ -172,6 +174,7 @@ function ebGenera() {
   if (al.slice(0, 4) !== String(EB.anno)) al = al.slice(0, 4) > String(EB.anno) ? EB.anno + '-12-31' : EB.anno + '-01-01';
   document.getElementById('eb-al').value = al; EB.al = al;
   EB.conPrevisioni = document.getElementById('eb-prev').checked;
+  var ap = document.getElementById('eb-annoprec'); EB.conAnnoPrec = !!(ap && ap.checked);
   document.getElementById('eco-gestioni-out').innerHTML = '<p class="es-p">Calcolo…</p>';
   esCaricaTutto(function (cfg, conti, mov) {
     EB.cfg = cfg; EB.conti = conti; EB.mov = mov;
@@ -184,7 +187,7 @@ function ebGenera() {
 }
 
 function ebRicalcola() {
-  EB.ultimo = ebCalcola(EB.mov, EB.cfg, EB.conti, EB.prev, { anno: EB.anno, al: EB.al, conPrevisioni: EB.conPrevisioni });
+  EB.ultimo = ebCalcola(EB.mov, EB.cfg, EB.conti, EB.prev, { anno: EB.anno, al: EB.al, conPrevisioni: EB.conPrevisioni, conAnnoPrec: EB.conAnnoPrec });
   document.getElementById('eco-gestioni-out').innerHTML = ebHtml(EB.ultimo, false) + ebHtmlPrevisioni();
 }
 
@@ -193,8 +196,9 @@ function ebDataIt(d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d
 function ebHtml(r, stampa) {
   var e = esEuro, P = EB.conPrevisioni, h = '<div class="eb">';
   h += '<h3>Bilancio ' + r.anno + ' per gestione — consuntivo al ' + ebDataIt(r.al) + (P ? ' + previsto fino al 31/12' : '') + '</h3>';
-  function th() { return '<tr><th>Voce</th><th>Consuntivo</th>' + (P ? '<th>Previsto</th><th>Totale ' + r.anno + '</th>' : '') + '<th>' + (r.anno - 1) + '</th></tr>'; }
-  function riga(x, cls) { return '<tr class="' + (cls || '') + '"><td>' + esEsc(x.descrizione) + (x.n ? ' <span class="eb-n">(' + x.n + ')</span>' : '') + '</td><td class="v">' + e(x.consuntivo) + '</td>' + (P ? '<td class="v">' + (x.previsto ? e(x.previsto) : '') + '</td><td class="v"><b>' + e(x.totale) + '</b></td>' : '') + '<td class="v eb-prec">' + e(x.annoPrec) + '</td></tr>'; }
+  var AP = EB.conAnnoPrec; // v0.6: colonna anno precedente solo se richiesta (i dati dell'anno prima nell'app possono essere incompleti)
+  function th() { return '<tr><th>Voce</th><th>Consuntivo</th>' + (P ? '<th>Previsto</th><th>Totale ' + r.anno + '</th>' : '') + (AP ? '<th>' + (r.anno - 1) + ' (dati app)</th>' : '') + '</tr>'; }
+  function riga(x, cls) { return '<tr class="' + (cls || '') + '"><td>' + esEsc(x.descrizione) + (x.n ? ' <span class="eb-n">(' + x.n + ')</span>' : '') + '</td><td class="v">' + e(x.consuntivo) + '</td>' + (P ? '<td class="v">' + (x.previsto ? e(x.previsto) : '') + '</td><td class="v"><b>' + e(x.totale) + '</b></td>' : '') + (AP ? '<td class="v eb-prec">' + e(x.annoPrec) + '</td>' : '') + '</tr>'; }
   r.blocchi.forEach(function (b) {
     h += '<div class="eb-b"><h4>' + esEsc(b.descrizione) + '</h4><table class="eb-t"><thead>' + th() + '</thead><tbody>';
     h += '<tr class="eb-sez"><td colspan="5">Entrate</td></tr>'; b.ENTRATA.forEach(function (x) { h += riga(x); });

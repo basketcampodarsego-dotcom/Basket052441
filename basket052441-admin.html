@@ -154,7 +154,7 @@
   <script src="economia-report-ui.js?v=1.4"></script>
   <script src="economia-regole.js?v=0.2"></script>
   <script src="economia-sistemazione.js?v=0.7"></script>
-  <script src="economia-bilancio.js?v=0.5"></script>
+  <script src="economia-bilancio.js?v=0.6"></script>
   <script src="economia-correzioni.js?v=0.5"></script>
   <script src="verbali-core.js"></script>
   <script src="verbali-admin-ui.js"></script>
@@ -686,6 +686,7 @@ document.addEventListener('DOMContentLoaded', function(){ setTimeout(_navTabsFad
       <label for="eb-anno">Esercizio:</label><select id="eb-anno"></select>
       <label for="eb-al">consuntivo al</label><input type="date" id="eb-al">
       <label><input type="checkbox" id="eb-prev" checked> con previsioni</label>
+      <label><input type="checkbox" id="eb-annoprec"> confronto anno prima</label>
       <button type="button" onclick="ebGenera()">📊 Calcola</button>
       <button type="button" onclick="ebStampa()">🖨️ Stampa</button>
       <button type="button" onclick="ebCSV()">⬇️ CSV</button>
