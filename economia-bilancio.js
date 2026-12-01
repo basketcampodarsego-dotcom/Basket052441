@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-bilancio.js — ASD Basket Campodarsego
-// VERSIONE: v0.2 · 01/12/2026 03:30 · BK
+// VERSIONE: v0.3 · 01/12/2026 04:20 · BK
+// v0.3: "Proponi" usa la data di oggi anche con il consuntivo al 31/12 (movimenti di dicembre gia' registrati inclusi).
 // v0.2: controllo "spese di carta senza scopo" (descrizioneUtente).
 // BILANCIO AUTOMATICO PER GESTIONI (richiesta Alberto 01/12/2026). Si rigenera da solo dai movimenti:
 //   1. Conto economico per gestione (Palestra / Attivita' sportiva / Generale ASD): consuntivo fino
@@ -259,7 +260,9 @@ function ebPrevCampo(id, campo, v) {
 function ebPrevAggiungi() { EB.prev.push({ id: 'PRV' + Date.now().toString(36), centro: 'PALESTRA', tipo: 'USCITA', categoria: 'UTENZE', importo: 0, nota: '' }); EB.modPrev = true; ebRicalcola(); }
 function ebPrevElimina(id) { EB.prev = EB.prev.filter(function (x) { return x.id !== id; }); EB.modPrev = true; ebRicalcola(); }
 function ebPrevProponi() {
-  var nuove = ebProponiPrevisioni(EB.mov, EB.cfg, EB.anno, EB.al);
+  var oggi = ebOggi(), rif = EB.al < oggi ? EB.al : oggi; // con il consuntivo al 31/12 si propone comunque dai mesi non ancora passati
+  if (rif.slice(0, 4) !== String(EB.anno)) rif = EB.anno + '-01-01';
+  var nuove = ebProponiPrevisioni(EB.mov, EB.cfg, EB.anno, rif);
   if (!nuove.length) { alert('Nessun movimento negli stessi mesi del ' + (EB.anno - 1) + '.'); return; }
   if (EB.prev.length && !confirm('Aggiungo ' + nuove.length + ' righe proposte a quelle che ci sono già?')) return;
   EB.prev = EB.prev.concat(nuove); EB.modPrev = true; ebRicalcola();
