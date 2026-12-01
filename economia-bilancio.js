@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-bilancio.js — ASD Basket Campodarsego
-// VERSIONE: v0.4 · 01/12/2026 12:25 · BK
+// VERSIONE: v0.5 · 01/12/2026 13:35 · BK
+// v0.5: la gestione scelta sul movimento ha sempre la precedenza sulle regole (es. polizza RCT spostata sulla Generale).
 // v0.4: previsioni a schede leggibili da telefono (titolo con voce, gestione, importo; pulsante Togli).
 // v0.3: "Proponi" usa la data di oggi anche con il consuntivo al 31/12 (movimenti di dicembre gia' registrati inclusi).
 // v0.2: controllo "spese di carta senza scopo" (descrizioneUtente).
@@ -29,6 +30,7 @@ function ebCalcola(movimenti, cfg, conti, previsioni, opz) {
   function centroDi(m, std) {
     var cc = m.centroCostoCodice;
     var att = cc ? (ER_CENTRI.some(function (c) { return c.codice === cc; }) ? cc : erMappaCentro(cc, (cenCfg.find(function (x) { return x.codice === cc; }) || {}).descrizione)) : null;
+    if (att && !(std && std.centroFisso)) return att; // v0.5: la gestione scelta sul movimento vale sempre (le regole servono solo se manca)
     return erCentroProposto(m, std, att) || 'DA_ATTRIBUIRE';
   }
   function dataEco(m) { return m.dataDocumento || m.dataPagamento || ''; }
