@@ -2,7 +2,7 @@
 // Versione: 20260321_1057
 // Si aggiorna automaticamente ad ogni nuova build
 
-var CACHE_NAME = 'basket052441-20261201_0900'; // 01/12/2026: gestionale v7.18, admin v9.72, bilancio per gestione + sistemazione economia
+var CACHE_NAME = 'basket052441-20261201_0445'; // 01/12/2026: gestionale v7.19 (allinea pagamenti atleti), admin v9.72
 var CACHE_URLS = [
   './basket052441.html',
   './basket-core.js',
