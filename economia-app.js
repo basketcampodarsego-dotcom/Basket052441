@@ -1,6 +1,9 @@
 // ════════════════════════════════════════════════════════
 // FILE: economia-app.js — ASD Basket Campodarsego
 // VERSIONE: v0.1 · 01/12/2026 17:30 · BK
+// v0.3: saldi a OGGI (la v0.2 contava BCC fino al 31/12: 14.044,03 invece di 13.931,03). La cassa aggiunge gli incassi
+//   gia' registrati con data futura; per BCC/Tasca i movimenti con data futura sono segnalati e si toccano per vederli.
+// v0.2: saldi di oggi = tutti i movimenti pagati dell'anno (anche con data successiva a oggi, es. Max Music 300 del 02/12 gia' in cassa).
 // v0.1: creazione (Alberto 01/12/2026: "troppe strade, troppi giri, pulsanti troppo stretti").
 //   UNA sola app per la parte economica, fatta per il telefono, 4 schede in basso:
 //   ➕ Registra (detta/scrivi, tutto precompilato) · 📥 Da sistemare (cose da fare con
@@ -14,7 +17,7 @@
 //   documenti-pdf.js (modulo rimborso, tramite piccoli adattatori SR/sr*).
 // ════════════════════════════════════════════════════════
 
-var EA_BUILD = 'v0.1 · 01/12/2026 17:30';
+var EA_BUILD = 'v0.3 · 01/12/2026 20:40';
 var _fbConfig = {apiKey:"AIzaSyAFnQMyoIYei-9naUbY_GSLNvYNXFJBkZY",authDomain:"basket052441.firebaseapp.com",projectId:"basket052441",storageBucket:"basket052441.appspot.com",messagingSenderId:"708269881035",appId:"1:708269881035:web:62a9d32bad5de2c68d0d4e"};
 var _db = null;
 var EA = {
@@ -252,7 +255,17 @@ function eaCambiMezzo(m, mezzo) {
 function eaSaldoCassa() {
   var c = eaConto('CASSA'); if (!c) return null;
   var r = ebCalcola(eaLista(), EA.cfg, [c], [], { anno: new Date().getFullYear(), al: eaOggi(), conPrevisioni: false });
-  return r.conti[0] ? eaR2(r.conti[0].fine) : null;
+  return r.conti[0] ? eaR2(r.conti[0].fine + eaFuturi(c.id).entrate) : null;
+}
+// v0.3: movimenti pagati con data successiva a oggi (es. rate di un incasso gia' in cassa)
+function eaFuturi(contoId) {
+  var oggi = eaOggi(), fine = new Date().getFullYear() + '-12-31', o = { entrate: 0, uscite: 0, n: 0 };
+  eaLista().forEach(function (m) {
+    var d = m.dataPagamento || m.dataDocumento || '';
+    if (m.contoFinanziarioId !== contoId || m.stato === 'ANNULLATO' || m.stato === 'DA_PAGARE' || d <= oggi || d > fine) return;
+    if (m.tipoMovimento === 'ENTRATA') o.entrate += m.importoEur; else o.uscite += m.importoEur; o.n++;
+  });
+  o.entrate = eaR2(o.entrate); o.uscite = eaR2(o.uscite); return o;
 }
 function eaLista() { return Object.keys(EA.mov).map(function (k) { return EA.mov[k]; }); }
 
@@ -798,9 +811,15 @@ function eaCalcola() {
   return ebCalcola(eaLista(), EA.cfg, EA.conti, prev, { anno: EA.bilAnno, al: EA.bilAnno + '-12-31', conPrevisioni: EA.bil.conPrev, conAnnoPrec: false });
 }
 function eaRenderConti() {
-  var oggi = ebCalcola(eaLista(), EA.cfg, EA.conti, [], { anno: new Date().getFullYear(), al: eaOggi(), conPrevisioni: false });
-  var r = eaCalcola(), h = '<h3>Dove sono i soldi oggi</h3><div class="saldi">';
-  oggi.conti.forEach(function (c) { h += '<div class="saldo"><div class="s-n">' + (c.tipo === 'BANCA' ? '🏦' : c.tipo === 'CARTA' ? '💳' : c.tipo === 'CASSA' ? '💶' : '') + ' ' + eaEsc(c.nome) + '</div><div class="s-v">' + eaEuro(c.fine) + '</div></div>'; });
+  var oggi = ebCalcola(eaLista(), EA.cfg, EA.conti, [], { anno: new Date().getFullYear(), al: eaOggi(), conPrevisioni: false }); // v0.3: saldi a oggi
+  var r = eaCalcola(), h = '<h3>Dove sono i soldi oggi</h3><div class="saldi">', extra = 0;
+  oggi.conti.forEach(function (c) {
+    var f = eaFuturi(c.id), v = c.fine, nota = '';
+    if (c.tipo === 'CASSA' && f.entrate) { v = eaR2(v + f.entrate); extra += f.entrate; nota = 'compresi ' + eaEuro(f.entrate) + ' già incassati con data futura'; }
+    else if (f.n) nota = 'non contati ' + f.n + ' movimenti con data futura (' + (f.entrate ? '+' + eaEuro(f.entrate) : '') + (f.uscite ? ' −' + eaEuro(f.uscite) : '') + ')';
+    h += '<div class="saldo"' + (f.n && c.tipo !== 'CASSA' ? ' onclick="eaFuturiVedi(\'' + c.id + '\')" style="cursor:pointer"' : '') + '><div class="s-n">' + (c.tipo === 'BANCA' ? '🏦' : c.tipo === 'CARTA' ? '💳' : c.tipo === 'CASSA' ? '💶' : '') + ' ' + eaEsc(c.nome) + '</div><div class="s-v">' + eaEuro(v) + '</div>' + (nota ? '<div class="sub" style="font-size:13px">' + nota + '</div>' : '') + '</div>';
+  });
+  oggi.disponibilitaNetta = eaR2(oggi.disponibilitaNetta + extra);
   h += '<div class="saldo"><div class="s-n">👤 Da rimborsare</div><div class="s-v neg">−' + eaEuro(oggi.debiti) + '</div></div></div>' +
     '<div class="tot-big">Disponibile netto: ' + eaEuro(oggi.disponibilitaNetta) + '</div>' +
     '<details class="card"><summary>💶 Cassa: conta, prelievo, versamento</summary>' +
@@ -830,6 +849,11 @@ function eaRenderConti() {
   h += '<div class="riga"><button class="btn sec" onclick="eaStampa()">🖨️ Stampa</button><button class="btn sec" onclick="eaCSV()">⬇️ CSV</button></div>';
   h += eaHtmlPrevisioni();
   $('main').innerHTML = h;
+}
+function eaFuturiVedi(contoId) {
+  var oggi = eaOggi(), L = eaLista().filter(function (m) { var d = m.dataPagamento || m.dataDocumento || ''; return m.contoFinanziarioId === contoId && m.stato !== 'ANNULLATO' && m.stato !== 'DA_PAGARE' && d > oggi; });
+  EA.drill = null; $('drill').classList.add('on');
+  $('drill').innerHTML = '<div class="drill-h"><button class="x" onclick="$(\'drill\').classList.remove(\'on\')">‹ Indietro</button><b>Con data futura</b></div><div class="sub">Pagati ma con data dopo oggi: non contano nel saldo di oggi. Se sono già avvenuti, correggi la data.</div>' + L.map(eaRigaMov).join('');
 }
 function eaDrill(centro, tipo, chiave, descr) { EA.drill = { centro: centro, tipo: tipo, chiave: chiave, descr: descr }; $('drill').classList.add('on'); eaRenderDrill(); }
 function eaRenderDrill() {
